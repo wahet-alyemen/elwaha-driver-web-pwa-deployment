@@ -8,6 +8,14 @@ import { DEFAULT_LOCALE, type Locale } from "@/i18n";
 export const metadata: Metadata = {
   title: "Waha Driver",
   description: "Waha delivery driver tasks — مهام توصيل واحة",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "default",
+    title: "Waha Driver",
+  },
+  icons: {
+    apple: "/icons/apple-touch-180.png",
+  },
 };
 
 export const viewport: Viewport = {

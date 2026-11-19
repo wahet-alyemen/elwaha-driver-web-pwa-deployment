@@ -46,7 +46,15 @@
     "proofHint": "Your current location is attached automatically on confirm",
     "confirmPickup": "Confirm pickup",
     "confirmDeliver": "Confirm delivery",
-    "confirmFail": "Confirm failure"
+    "confirmFail": "Confirm failure",
+    "total": "Total",
+    "branch": "Branch",
+    "callCustomer": "Call customer",
+    "noPhone": "No phone number",
+    "openInMaps": "Open in Maps",
+    "locating": "Locating…",
+    "locationAttached": "Location attached",
+    "locationUnavailable": "No location fix — will send without it"
   },
   "connect": {
     "title": "Delivery tracking",
