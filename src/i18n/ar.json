@@ -1,0 +1,102 @@
+{
+  "app": {
+    "name": "سائق واحة",
+    "tagline": "مهام التوصيل اليومية"
+  },
+  "common": {
+    "retry": "إعادة المحاولة",
+    "cancel": "إلغاء",
+    "confirm": "تأكيد",
+    "loading": "جارٍ التحميل…",
+    "back": "رجوع"
+  },
+  "auth": {
+    "title": "تسجيل دخول السائق",
+    "subtitle": "سجّل الدخول برقم هاتفك وكلمة المرور لعرض مهامك",
+    "phoneLabel": "رقم الهاتف",
+    "phonePlaceholder": "01xxxxxxxxx",
+    "passwordLabel": "كلمة المرور",
+    "submit": "تسجيل الدخول",
+    "signingIn": "جارٍ تسجيل الدخول…",
+    "invalidPhone": "رقم الهاتف يجب أن يبدأ بـ 01 ويتكون من 11 رقمًا",
+    "loginFailed": "فشل تسجيل الدخول. تحقق من البيانات وحاول مجددًا",
+    "logout": "تسجيل الخروج"
+  },
+  "assignments": {
+    "title": "مهامي",
+    "empty": "لا توجد مهام مفتوحة حاليًا",
+    "order": "طلب",
+    "pickup": "استلام",
+    "deliver": "توصيل",
+    "fail": "تعذّر التوصيل",
+    "stopSharing": "إيقاف المشاركة",
+    "connect": "توصيل التتبع"
+  },
+  "status": {
+    "assigned": "مُسندة",
+    "started": "في الطريق",
+    "closed": "مغلقة"
+  },
+  "detail": {
+    "orderNumber": "طلب رقم",
+    "address": "العنوان",
+    "zone": "المنطقة",
+    "assignedAt": "وقت الإسناد",
+    "pickedUpAt": "وقت الاستلام",
+    "proofHint": "سيُرفق موقعك الحالي تلقائيًا عند التأكيد",
+    "confirmPickup": "تأكيد الاستلام",
+    "confirmDeliver": "تأكيد التوصيل",
+    "confirmFail": "تأكيد التعذّر"
+  },
+  "connect": {
+    "title": "تتبع التوصيل",
+    "connectCta": "توصيل التتبع",
+    "openOwnTracks": "فتح OwnTracks",
+    "stateWaiting": "بانتظار أول نقطة… أبقِ التطبيق مفتوحًا",
+    "stateConnected": "متصل — يتم استلام موقعك",
+    "stateFailed": "لم يصل أي موقع. تحقق من OwnTracks وحاول مجددًا",
+    "retryCta": "إعادة المحاولة",
+    "noWindow": "استلم طلبًا أولًا قبل توصيل التتبع",
+    "guideTitle": "إعداد التتبع (مرة واحدة)",
+    "guideStep1": "ثبّت تطبيق OwnTracks من المتجر",
+    "guideStep2": "اضغط «توصيل التتبع» في الأعلى",
+    "guideStep3": "وافق على الاستيراد عند فتح OwnTracks",
+    "guideStep4": "ارجع هنا وانتظر رسالة «متصل»",
+    "storeAndroid": "OwnTracks للأندرويد",
+    "storeIOS": "OwnTracks للآيفون",
+    "stopSharingTitle": "إيقاف المشاركة",
+    "stopStep1": "اضغط «إيقاف المشاركة» في الأسفل",
+    "stopStep2": "أوقف المشاركة داخل تطبيق OwnTracks أيضًا"
+  },
+  "install": {
+    "title": "ثبّت التطبيق",
+    "body": "ثبّته على شاشتك الرئيسية للوصول السريع أثناء التوصيل",
+    "iosHint": "اضغط مشاركة ثم «إضافة إلى الشاشة الرئيسية»",
+    "dismiss": "لاحقًا"
+  },
+  "fail": {
+    "reasonLabel": "سبب التعذّر",
+    "CUSTOMER_ABSENT": "العميل غائب",
+    "WRONG_ADDRESS": "عنوان خاطئ",
+    "REFUSED": "رفض الاستلام",
+    "SITE_CLOSED": "المكان مغلق",
+    "OTHER": "أخرى",
+    "noteLabel": "ملاحظة (مطلوبة عند اختيار أخرى)",
+    "notePlaceholder": "اكتب السبب…"
+  },
+  "errors": {
+    "ASSIGNMENT_NOT_FOUND": "المهمة غير موجودة",
+    "ASSIGNMENT_NOT_STARTED": "يجب الاستلام أولًا قبل التوصيل",
+    "ASSIGNMENT_ALREADY_STARTED": "تم الاستلام مسبقًا",
+    "ASSIGNMENT_CLOSED": "المهمة مغلقة",
+    "NO_ACTIVE_WINDOW": "لا توجد نافذة تتبع نشطة",
+    "FAILURE_REASON_INVALID": "سبب غير صالح",
+    "FAILURE_NOTE_REQUIRED": "الملاحظة مطلوبة عند اختيار أخرى",
+    "BACKEND_UNREACHABLE": "تعذّر الوصول للخادم. تحقق من الاتصال",
+    "UNAUTHORIZED": "انتهت الجلسة. سجّل الدخول مجددًا",
+    "FORBIDDEN": "غير مصرّح لك بهذا الإجراء",
+    "LOGIN_FAILED": "بيانات الدخول غير صحيحة",
+    "INVALID_PHONE": "رقم هاتف غير صالح",
+    "UNKNOWN": "حدث خطأ غير متوقع"
+  }
+}

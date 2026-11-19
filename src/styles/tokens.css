@@ -1,0 +1,98 @@
+/* Central design tokens for waha-driver (Day 4, Chunk 1).
+ * Ported from waha-admin globals.css — same visual family, no new palette.
+ * Screens must use tokens/primitives only: no hardcoded colors, sizes, or fonts.
+ */
+
+@custom-variant rtl (&:where([dir="rtl"], [dir="rtl"] *));
+
+/* RTL form alignment: inputs/textareas/labels follow document direction. */
+input,
+textarea {
+  text-align: start;
+}
+input[type="number"],
+input[type="tel"],
+input[type="email"],
+input[type="url"] {
+  text-align: end;
+}
+[dir="ltr"] input[type="number"],
+[dir="ltr"] input[type="tel"],
+[dir="ltr"] input[type="email"],
+[dir="ltr"] input[type="url"] {
+  text-align: start;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: "Cairo", var(--font-geist-sans), ui-sans-serif, system-ui, "Segoe UI", Tahoma, Arial, sans-serif;
+  --font-mono: var(--font-geist-mono);
+  --font-heading: var(--font-sans);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-info: var(--info);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  /* Driver touch-target scale: every tappable is >= 48px, job actions 56px+. */
+  --touch-min: 3rem; /* 48px */
+  --touch-action: 3.5rem; /* 56px */
+  --touch-input: 3.25rem; /* 52px */
+}
+
+:root {
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.145 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.145 0 0);
+  --primary: oklch(0.205 0 0);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.97 0 0);
+  --secondary-foreground: oklch(0.205 0 0);
+  --muted: oklch(0.97 0 0);
+  --muted-foreground: oklch(0.556 0 0);
+  --accent: oklch(0.97 0 0);
+  --accent-foreground: oklch(0.205 0 0);
+  --destructive: oklch(0.577 0.245 27.325);
+  /* Assignment + tracking status colors (shared with Day-5 admin map). */
+  --success: oklch(0.627 0.194 149.214);
+  --warning: oklch(0.795 0.184 86.047);
+  --info: oklch(0.588 0.158 241.966);
+  --border: oklch(0.922 0 0);
+  --input: oklch(0.922 0 0);
+  --ring: oklch(0.708 0 0);
+  --radius: 0.625rem;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  html {
+    @apply font-sans;
+    font-family: "Cairo", ui-sans-serif, system-ui, "Segoe UI", Tahoma, Arial, sans-serif;
+  }
+}

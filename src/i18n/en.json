@@ -1,0 +1,102 @@
+{
+  "app": {
+    "name": "Waha Driver",
+    "tagline": "Daily delivery tasks"
+  },
+  "common": {
+    "retry": "Retry",
+    "cancel": "Cancel",
+    "confirm": "Confirm",
+    "loading": "Loading…",
+    "back": "Back"
+  },
+  "auth": {
+    "title": "Driver sign in",
+    "subtitle": "Sign in with your phone and password to see your tasks",
+    "phoneLabel": "Phone number",
+    "phonePlaceholder": "01xxxxxxxxx",
+    "passwordLabel": "Password",
+    "submit": "Sign in",
+    "signingIn": "Signing in…",
+    "invalidPhone": "Phone must start with 01 and be 11 digits",
+    "loginFailed": "Sign in failed. Check your details and try again",
+    "logout": "Sign out"
+  },
+  "assignments": {
+    "title": "My tasks",
+    "empty": "No open tasks right now",
+    "order": "Order",
+    "pickup": "Pickup",
+    "deliver": "Deliver",
+    "fail": "Failed delivery",
+    "stopSharing": "Stop sharing",
+    "connect": "Connect tracking"
+  },
+  "status": {
+    "assigned": "Assigned",
+    "started": "On trip",
+    "closed": "Closed"
+  },
+  "detail": {
+    "orderNumber": "Order",
+    "address": "Address",
+    "zone": "Zone",
+    "assignedAt": "Assigned at",
+    "pickedUpAt": "Picked up at",
+    "proofHint": "Your current location is attached automatically on confirm",
+    "confirmPickup": "Confirm pickup",
+    "confirmDeliver": "Confirm delivery",
+    "confirmFail": "Confirm failure"
+  },
+  "connect": {
+    "title": "Delivery tracking",
+    "connectCta": "Connect tracking",
+    "openOwnTracks": "Open OwnTracks",
+    "stateWaiting": "Waiting for the first point… keep the app open",
+    "stateConnected": "Connected — your location is being received",
+    "stateFailed": "No location arrived. Check OwnTracks and retry",
+    "retryCta": "Retry",
+    "noWindow": "Pick up a task first, then connect tracking",
+    "guideTitle": "Tracking setup (one time)",
+    "guideStep1": "Install the OwnTracks app from the store",
+    "guideStep2": "Tap “Connect tracking” above",
+    "guideStep3": "Approve the import when OwnTracks opens",
+    "guideStep4": "Come back here and wait for “Connected”",
+    "storeAndroid": "OwnTracks for Android",
+    "storeIOS": "OwnTracks for iPhone",
+    "stopSharingTitle": "Stop sharing",
+    "stopStep1": "Tap “Stop sharing” below",
+    "stopStep2": "Also switch sharing off inside the OwnTracks app"
+  },
+  "install": {
+    "title": "Install the app",
+    "body": "Install it on your home screen for quick access on delivery",
+    "iosHint": "Tap Share, then “Add to Home Screen”",
+    "dismiss": "Later"
+  },
+  "fail": {
+    "reasonLabel": "Failure reason",
+    "CUSTOMER_ABSENT": "Customer absent",
+    "WRONG_ADDRESS": "Wrong address",
+    "REFUSED": "Refused",
+    "SITE_CLOSED": "Site closed",
+    "OTHER": "Other",
+    "noteLabel": "Note (required for Other)",
+    "notePlaceholder": "Write the reason…"
+  },
+  "errors": {
+    "ASSIGNMENT_NOT_FOUND": "Task not found",
+    "ASSIGNMENT_NOT_STARTED": "Pickup first before delivering",
+    "ASSIGNMENT_ALREADY_STARTED": "Already picked up",
+    "ASSIGNMENT_CLOSED": "Task is closed",
+    "NO_ACTIVE_WINDOW": "No active tracking window",
+    "FAILURE_REASON_INVALID": "Invalid reason",
+    "FAILURE_NOTE_REQUIRED": "A note is required for Other",
+    "BACKEND_UNREACHABLE": "Cannot reach the server. Check your connection",
+    "UNAUTHORIZED": "Session expired. Sign in again",
+    "FORBIDDEN": "You are not allowed to do that",
+    "LOGIN_FAILED": "Wrong credentials",
+    "INVALID_PHONE": "Invalid phone number",
+    "UNKNOWN": "Something went wrong"
+  }
+}
