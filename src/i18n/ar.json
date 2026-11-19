@@ -46,7 +46,15 @@
     "proofHint": "سيُرفق موقعك الحالي تلقائيًا عند التأكيد",
     "confirmPickup": "تأكيد الاستلام",
     "confirmDeliver": "تأكيد التوصيل",
-    "confirmFail": "تأكيد التعذّر"
+    "confirmFail": "تأكيد التعذّر",
+    "total": "الإجمالي",
+    "branch": "الفرع",
+    "callCustomer": "اتصال بالعميل",
+    "noPhone": "لا يوجد رقم هاتف",
+    "openInMaps": "فتح في الخرائط",
+    "locating": "جارٍ تحديد الموقع…",
+    "locationAttached": "تم إرفاق الموقع",
+    "locationUnavailable": "تعذّر تحديد الموقع — سيُرسل بدونه"
   },
   "connect": {
     "title": "تتبع التوصيل",
