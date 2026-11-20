@@ -1,4 +1,5 @@
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { MapPin } from "lucide-react";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Typography } from "@/components/ui/typography";
 import { AssignmentStateChip, type AssignmentState } from "@/components/status-chip";
 import { cn } from "@/lib/utils";
@@ -13,15 +14,18 @@ export interface AssignmentSummary {
   zoneName?: string | null;
 }
 
-// Whole card is one >= 48px target: taps open the detail.
+// Whole card is one >= 48px target. On-trip cards get the 2px blue border
+// so the active job stands out in the list.
 export function AssignmentCard({
   assignment,
   locale,
   href,
+  highlight = false,
 }: {
   assignment: AssignmentSummary;
   locale: Locale;
   href?: string;
+  highlight?: boolean;
 }) {
   const inner = (
     <>
@@ -32,21 +36,30 @@ export function AssignmentCard({
           </CardTitle>
           <AssignmentStateChip state={assignment.state} locale={locale} />
         </div>
-        {assignment.zoneName && <CardDescription>{assignment.zoneName}</CardDescription>}
       </CardHeader>
-      <CardContent>
-        <Typography variant="body-sm" className="text-muted-foreground">
-          {assignment.addressLine}
-        </Typography>
+      <CardContent className="flex flex-col gap-1">
+        <span className="flex items-start gap-2">
+          <MapPin className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
+          <Typography variant="body" className="font-semibold">
+            {assignment.addressLine}
+          </Typography>
+        </span>
+        {assignment.zoneName && (
+          <Typography variant="body-sm" className="ps-6 text-muted-foreground">
+            {assignment.zoneName}
+          </Typography>
+        )}
       </CardContent>
     </>
   );
-  if (!href) return <Card>{inner}</Card>;
+  const frame = highlight ? "border-2 border-info" : undefined;
+  if (!href)
+    return <Card className={frame}>{inner}</Card>;
   return (
-    <Card className="p-0">
+    <Card className={cn("p-0", frame)}>
       <a
         href={href}
-        className={cn("flex min-h-(--touch-action) flex-col justify-center gap-4 p-4")}
+        className="flex min-h-(--touch-action) flex-col justify-center gap-4 p-4"
       >
         {inner}
       </a>

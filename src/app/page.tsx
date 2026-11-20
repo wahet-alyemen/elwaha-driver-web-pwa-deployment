@@ -1,9 +1,13 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
+import Link from "next/link";
 import { AssignmentCard } from "@/components/assignment-card";
 import { LanguageToggle } from "@/components/language-toggle";
+import { BellButton } from "@/components/bell-button";
+import { RefreshButton } from "@/components/refresh-button";
 import { Typography } from "@/components/ui/typography";
 import { ErrorAlert } from "@/components/error-alert";
+import { TrackStateChip } from "@/components/status-chip";
 import { getLocale } from "@/lib/auth/actions";
 import { getSessionUser } from "@/lib/auth/session";
 import { listMine } from "@/lib/delivery/service";
@@ -15,6 +19,10 @@ import { t } from "@/i18n";
 
 function chipState(state: DriverTicket["state"]): "assigned" | "started" | "closed" {
   return state === "Started" ? "started" : state === "Closed" ? "closed" : "assigned";
+}
+
+function branchName(ticket: DriverTicket, locale: "ar" | "en") {
+  return locale === "ar" ? ticket.order.branchName_ar : ticket.order.branchName_en;
 }
 
 // RSC: session gate + D1 feed. Phone receives rendered HTML only.
@@ -38,13 +46,17 @@ async function HomeContent() {
     if (e instanceof ApiError && e.statusCode === 401) redirect("/login");
     return (
       <div className="flex flex-col gap-4">
-        <ErrorAlert error={t(locale, "errors.BACKEND_UNREACHABLE")} />
+        <ErrorAlert error={t(locale, "errors.BACKEND_UNREACHABLE")} variant="warning" />
       </div>
     );
   }
 
   const name =
     [session.firstName, session.lastName].filter(Boolean).join(" ") || t(locale, "app.name");
+  // On-trip first, then assigned — the job that needs the thumb is on top.
+  const open = [...feed.open].sort((a, b) =>
+    a.state === b.state ? 0 : a.state === "Started" ? -1 : 1,
+  );
 
   return (
     <div className="flex flex-col gap-4">
@@ -53,7 +65,9 @@ async function HomeContent() {
           <Typography variant="h2">{t(locale, "assignments.title")}</Typography>
           <Typography variant="caption">{name}</Typography>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1">
+          <RefreshButton locale={locale} />
+          <BellButton locale={locale} />
           <LanguageToggle locale={locale} />
           <form action={logout}>
             <Button variant="ghost" size="sm" type="submit">
@@ -63,57 +77,47 @@ async function HomeContent() {
         </div>
       </header>
 
-      {feed.open.length === 0 && feed.recent.length === 0 ? (
+      {/* Tracking row → Chunk-3 connect screen. LOST until first ping. */}
+      <Link
+        href="/tracking"
+        className="flex min-h-(--touch-action) items-center justify-between gap-3 rounded-xl border border-border bg-card px-4"
+      >
+        <Typography variant="label">{t(locale, "assignments.trackingRow")}</Typography>
+        <TrackStateChip state="LOST" />
+      </Link>
+
+      {open.length === 0 ? (
         <Typography variant="body" className="text-muted-foreground">
           {t(locale, "assignments.empty")}
         </Typography>
       ) : (
-        <>
-          <div className="flex flex-col gap-3">
-            {feed.open.map((ticket) => (
-              <AssignmentCard
-                key={ticket.id}
-                href={`/tasks/${ticket.id}`}
-                locale={locale}
-                assignment={{
-                  id: ticket.id,
-                  state: chipState(ticket.state),
-                  orderNumber: ticket.order.orderNumber,
-                  addressLine: ticket.order.addressLine ?? "",
-                  zoneName:
-                    locale === "ar"
-                      ? ticket.order.branchName_ar
-                      : ticket.order.branchName_en,
-                }}
-              />
-            ))}
-          </div>
-          {feed.recent.length > 0 && (
-            <div className="flex flex-col gap-3">
-              <Typography variant="h3">
-                {t(locale, "status.closed")}
-              </Typography>
-              {feed.recent.map((ticket) => (
-                <AssignmentCard
-                  key={ticket.id}
-                  href={`/tasks/${ticket.id}`}
-                  locale={locale}
-                  assignment={{
-                    id: ticket.id,
-                    state: chipState(ticket.state),
-                    orderNumber: ticket.order.orderNumber,
-                    addressLine: ticket.order.addressLine ?? "",
-                    zoneName:
-                      locale === "ar"
-                        ? ticket.order.branchName_ar
-                        : ticket.order.branchName_en,
-                  }}
-                />
-              ))}
-            </div>
-          )}
-        </>
+        <div className="flex flex-col gap-3">
+          <Typography variant="caption">
+            {t(locale, "assignments.title")} · {open.length}
+          </Typography>
+          {open.map((ticket) => (
+            <AssignmentCard
+              key={ticket.id}
+              href={`/tasks/${ticket.id}`}
+              locale={locale}
+              highlight={ticket.state === "Started"}
+              assignment={{
+                id: ticket.id,
+                state: chipState(ticket.state),
+                orderNumber: ticket.order.orderNumber,
+                addressLine: ticket.order.addressLine ?? "",
+                zoneName: branchName(ticket, locale),
+              }}
+            />
+          ))}
+        </div>
       )}
+
+      <div className="flex items-center justify-between gap-3 rounded-xl border border-dashed border-border px-4 py-3">
+        <Typography variant="body-sm" className="text-muted-foreground">
+          {t(locale, "assignments.installHint")}
+        </Typography>
+      </div>
     </div>
   );
 }

@@ -21,7 +21,7 @@ export function TrackStateChip({ state }: { state: TrackState }) {
   const map = {
     LIVE: "success",
     STALE: "warning",
-    LOST: "secondary",
+    LOST: "lost",
   } as const;
   return <Badge variant={map[state]}>{state}</Badge>;
 }

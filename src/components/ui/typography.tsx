@@ -4,16 +4,17 @@ import { cn } from "@/lib/utils";
 
 // Central text primitive: every text node in screens goes through this.
 // Cairo/Arabic handling comes from the font stack + dir attribute —
-// never branch fonts by locale at the call site.
+// never branch fonts by locale. Scale is one step up from stock for
+// Arabic letterforms; body text floors at 15px for sun legibility.
 const variantClasses = {
-  "display-lg": "text-3xl leading-tight font-bold",
-  h1: "text-2xl leading-snug font-bold",
-  h2: "text-xl leading-snug font-semibold",
-  h3: "text-lg leading-snug font-semibold",
-  body: "text-base leading-relaxed",
-  "body-sm": "text-sm leading-relaxed",
-  caption: "text-xs leading-normal text-muted-foreground",
-  label: "text-base font-semibold",
+  "display-lg": "text-[2rem] leading-[1.4] font-bold",
+  h1: "text-2xl leading-snug font-bold", // 24
+  h2: "text-xl leading-snug font-semibold", // 20
+  h3: "text-lg leading-snug font-semibold", // 18
+  body: "text-[1.0625rem] leading-relaxed", // 17
+  "body-sm": "text-[0.9375rem] leading-relaxed", // 15
+  caption: "text-sm leading-normal text-muted-foreground", // 14
+  label: "text-[0.9375rem] font-semibold", // 15 semibold
 } as const;
 
 export type TypographyVariant = keyof typeof variantClasses;

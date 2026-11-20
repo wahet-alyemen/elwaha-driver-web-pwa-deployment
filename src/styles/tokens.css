@@ -1,6 +1,7 @@
-/* Central design tokens for waha-driver (Day 4, Chunk 1).
- * Ported from waha-admin globals.css — same visual family, no new palette.
- * Screens must use tokens/primitives only: no hardcoded colors, sizes, or fonts.
+/* Central design tokens for waha-driver (redesign pass, daylight-first).
+ * Ops tool, not a brand piece: light UI with hard borders survives direct
+ * sun; dark is night-shift only (deferred). Screens use tokens/primitives
+ * only: no hardcoded colors, sizes, or fonts.
  */
 
 @custom-variant rtl (&:where([dir="rtl"], [dir="rtl"] *));
@@ -42,9 +43,15 @@ input[type="url"] {
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
   --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
   --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
   --color-info: var(--info);
+  --color-info-foreground: var(--info-foreground);
+  --color-lost: var(--lost);
+  --color-lost-foreground: var(--lost-foreground);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
@@ -56,32 +63,39 @@ input[type="url"] {
   --touch-min: 3rem; /* 48px */
   --touch-action: 3.5rem; /* 56px */
   --touch-input: 3.25rem; /* 52px */
+  --touch-gap: 0.75rem; /* 12px: the gap rule between adjacent targets */
 }
 
 :root {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
+  --background: oklch(0.965 0 0); /* off-white so white cards separate in glare */
+  --foreground: oklch(0.13 0 0); /* near-black for sun contrast */
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
+  --card-foreground: oklch(0.13 0 0);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
+  --popover-foreground: oklch(0.13 0 0);
+  --primary: oklch(0.18 0 0);
+  --primary-foreground: oklch(0.99 0 0);
+  --secondary: oklch(0.92 0 0);
+  --secondary-foreground: oklch(0.18 0 0);
+  --muted: oklch(0.94 0 0);
+  --muted-foreground: oklch(0.4 0 0);
+  --accent: oklch(0.92 0 0);
+  --accent-foreground: oklch(0.18 0 0);
+  --destructive: oklch(0.52 0.21 27);
+  --destructive-foreground: oklch(0.99 0 0);
   /* Assignment + tracking status colors (shared with Day-5 admin map). */
-  --success: oklch(0.627 0.194 149.214);
-  --warning: oklch(0.795 0.184 86.047);
-  --info: oklch(0.588 0.158 241.966);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-  --radius: 0.625rem;
+  --success: oklch(0.5 0.15 149); /* darkened: white text passes AA */
+  --success-foreground: oklch(0.99 0 0);
+  --warning: oklch(0.82 0.17 84); /* amber always carries DARK text */
+  --warning-foreground: oklch(0.24 0.05 70);
+  --info: oklch(0.5 0.17 252);
+  --info-foreground: oklch(0.99 0 0);
+  --lost: oklch(0.55 0 0); /* NEW: LOST gray, matches admin map */
+  --lost-foreground: oklch(0.99 0 0);
+  --border: oklch(0.84 0 0); /* hard 1px borders for daylight */
+  --input: oklch(0.58 0 0); /* field outline ≥3:1, drawn 2px */
+  --ring: oklch(0.5 0.17 252); /* blue focus, never gray */
+  --radius: 0.5rem;
 }
 
 @layer base {
