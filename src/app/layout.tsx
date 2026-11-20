@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import "./globals.css";
 import { Toaster } from "@/components/ui/sonner";
 import { TabBar } from "@/components/tab-bar";
+import { OfflineBanner } from "@/components/offline-banner";
 import { LOCALE_COOKIE } from "@/lib/auth/cookies";
 import { DEFAULT_LOCALE, type Locale } from "@/i18n";
 
@@ -36,6 +37,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return (
     <html lang={locale} dir={locale === "ar" ? "rtl" : "ltr"}>
       <body className="flex min-h-full flex-col antialiased">
+        <OfflineBanner locale={locale} />
         <main className="mx-auto flex w-full max-w-xl flex-1 flex-col gap-4 p-4 pb-24">{children}</main>
         <TabBar locale={locale} />
         <Toaster position="top-center" />

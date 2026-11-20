@@ -1,7 +1,9 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
+import { cookies } from "next/headers";
 import Link from "next/link";
 import { AssignmentCard } from "@/components/assignment-card";
+import { InstallHint } from "@/components/install-hint";
 import { LanguageToggle } from "@/components/language-toggle";
 import { BellButton } from "@/components/bell-button";
 import { RefreshButton } from "@/components/refresh-button";
@@ -65,6 +67,8 @@ async function HomeContent() {
   // open Started ticket without one → STALE, otherwise LOST.
   const track = await getTrackState().catch(() => null);
   const rowState = resolveRowState(track, open.some((t) => t.state === "Started"));
+  const installDismissed =
+    (await cookies()).get("waha-driver-install")?.value === "dismissed";
 
   return (
     <div className="flex flex-col gap-4">
@@ -121,11 +125,7 @@ async function HomeContent() {
         </div>
       )}
 
-      <div className="flex items-center justify-between gap-3 rounded-xl border border-dashed border-border px-4 py-3">
-        <Typography variant="body-sm" className="text-muted-foreground">
-          {t(locale, "assignments.installHint")}
-        </Typography>
-      </div>
+      <InstallHint locale={locale} initiallyDismissed={installDismissed} />
     </div>
   );
 }
