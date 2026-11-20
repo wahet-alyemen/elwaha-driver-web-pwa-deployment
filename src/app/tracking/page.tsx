@@ -1,16 +1,19 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
-import { Card, CardContent } from "@/components/ui/card";
 import { Typography } from "@/components/ui/typography";
+import { ErrorAlert } from "@/components/error-alert";
 import { BellButton } from "@/components/bell-button";
 import { LanguageToggle } from "@/components/language-toggle";
 import { RefreshButton } from "@/components/refresh-button";
+import { TrackingPoller } from "@/components/tracking-poller";
 import { getLocale } from "@/lib/auth/actions";
 import { getSessionUser } from "@/lib/auth/session";
+import { listMine } from "@/lib/delivery/service";
+import { ApiError } from "@/lib/api/errors";
 import { t } from "@/i18n";
 
-// Tracking skeleton: status card + guide land fully in Chunk 3
-// (OwnTracks connect). This route gives the tab bar its destination now.
+// OwnTracks connect (Chunk 3): D6 link → D7 poll → bottom-bar morph.
+// Guide lives in <details>, open while setting up ( native, no JS ).
 export default function TrackingPage() {
   return (
     <Suspense>
@@ -24,6 +27,17 @@ async function TrackingContent() {
   const session = await getSessionUser().catch(() => null);
   if (!session) redirect("/login");
 
+  let feed;
+  try {
+    feed = await listMine();
+  } catch (e) {
+    if (e instanceof ApiError && e.statusCode === 401) redirect("/login");
+    return <ErrorAlert error={t(locale, "errors.BACKEND_UNREACHABLE")} variant="warning" />;
+  }
+
+  // Decision 1: the connect entry only exists while a Started ticket is open.
+  const hasStartedTicket = feed.open.some((x) => x.state === "Started");
+
   return (
     <div className="flex flex-col gap-4">
       <header className="flex items-center justify-between gap-3">
@@ -35,15 +49,9 @@ async function TrackingContent() {
         </div>
       </header>
 
-      <Card>
-        <CardContent className="flex flex-col gap-2">
-          <Typography variant="body-sm" className="text-muted-foreground">
-            {t(locale, "connect.soon")}
-          </Typography>
-        </CardContent>
-      </Card>
+      <TrackingPoller locale={locale} hasStartedTicket={hasStartedTicket} />
 
-      <details className="rounded-xl border border-border bg-card p-4">
+      <details className="rounded-xl border border-border bg-card p-4" open={!hasStartedTicket}>
         <summary className="cursor-pointer">
           <Typography variant="label">{t(locale, "connect.guideTitle")}</Typography>
         </summary>

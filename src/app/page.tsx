@@ -14,6 +14,8 @@ import { listMine } from "@/lib/delivery/service";
 import { ApiError } from "@/lib/api/errors";
 import type { DriverTicket } from "@/lib/delivery/types";
 import { logout } from "@/lib/auth/actions";
+import { getTrackState } from "@/lib/delivery/actions";
+import { resolveRowState } from "@/lib/delivery/tracking-row";
 import { Button } from "@/components/ui/button";
 import { t } from "@/i18n";
 
@@ -58,6 +60,12 @@ async function HomeContent() {
     a.state === b.state ? 0 : a.state === "Started" ? -1 : 1,
   );
 
+  // Decision 4: cheap last-known state from the poller cookie —
+  // no extra request per home visit. Fresh (< 3 min) live verdict → LIVE,
+  // open Started ticket without one → STALE, otherwise LOST.
+  const track = await getTrackState().catch(() => null);
+  const rowState = resolveRowState(track, open.some((t) => t.state === "Started"));
+
   return (
     <div className="flex flex-col gap-4">
       <header className="flex items-center justify-between gap-3">
@@ -83,7 +91,7 @@ async function HomeContent() {
         className="flex min-h-(--touch-action) items-center justify-between gap-3 rounded-xl border border-border bg-card px-4"
       >
         <Typography variant="label">{t(locale, "assignments.trackingRow")}</Typography>
-        <TrackStateChip state="LOST" />
+        <TrackStateChip state={rowState} />
       </Link>
 
       {open.length === 0 ? (

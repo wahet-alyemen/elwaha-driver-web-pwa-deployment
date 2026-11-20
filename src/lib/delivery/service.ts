@@ -41,6 +41,30 @@ export function failTicket(
   });
 }
 
+export interface TrackingLink {
+  configUrl: string;
+  expiresAt: string;
+}
+
+export interface ConnectionStatus {
+  connected: boolean;
+  lastAcceptedAt: string | null;
+}
+
+// D6: 409 NO_ACTIVE_WINDOW when no started ticket — caller decides.
+export function issueLink(): Promise<TrackingLink> {
+  return authFetchJson<TrackingLink>("/delivery/tracking/link", {
+    method: "POST",
+  });
+}
+
+// D7 (nested): liveness of the driver's own link.
+export function connectionStatus(sinceIso: string): Promise<ConnectionStatus> {
+  return authFetchJson<ConnectionStatus>(
+    `/delivery/tracking/link/status?since=${encodeURIComponent(sinceIso)}`,
+  );
+}
+
 // D8: 204, no body — no JSON to parse.
 export async function stopSharing(): Promise<void> {
   await authFetch("/delivery/tracking/link", { method: "DELETE" });
