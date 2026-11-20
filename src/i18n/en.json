@@ -8,7 +8,8 @@
     "cancel": "Cancel",
     "confirm": "Confirm",
     "loading": "Loading…",
-    "back": "Back"
+    "back": "Back",
+    "offline": "No connection. Check the internet and retry"
   },
   "auth": {
     "title": "Driver sign in",
@@ -18,6 +19,8 @@
     "passwordLabel": "Password",
     "submit": "Sign in",
     "signingIn": "Signing in…",
+    "showPassword": "Show password",
+    "hidePassword": "Hide password",
     "invalidPhone": "Phone must start with 01 and be 11 digits",
     "loginFailed": "Sign in failed. Check your details and try again",
     "logout": "Sign out"
@@ -30,7 +33,26 @@
     "deliver": "Deliver",
     "fail": "Failed delivery",
     "stopSharing": "Stop sharing",
-    "connect": "Connect tracking"
+    "connect": "Connect tracking",
+    "refresh": "Refresh",
+    "trackingRow": "Location sharing",
+    "installHint": "Install the app for faster access",
+    "installHow": "How?"
+  },
+  "tabs": {
+    "tasks": "Tasks",
+    "tracking": "Tracking",
+    "history": "History"
+  },
+  "history": {
+    "title": "Recently closed orders",
+    "empty": "No closed orders yet",
+    "delivered": "Delivered",
+    "failed": "Not delivered"
+  },
+  "notifications": {
+    "title": "Notifications",
+    "empty": "No notifications right now. Push alerts are coming soon"
   },
   "status": {
     "assigned": "Assigned",
@@ -39,6 +61,8 @@
   },
   "detail": {
     "orderNumber": "Order",
+    "address": "Address",
+    "customerNote": "Customer note",
     "address": "Address",
     "zone": "Zone",
     "assignedAt": "Assigned at",
@@ -58,6 +82,7 @@
   },
   "connect": {
     "title": "Delivery tracking",
+    "soon": "The full tracking screen lands in the next step",
     "connectCta": "Connect tracking",
     "openOwnTracks": "Open OwnTracks",
     "stateWaiting": "Waiting for the first point… keep the app open",
@@ -80,7 +105,16 @@
     "title": "Install the app",
     "body": "Install it on your home screen for quick access on delivery",
     "iosHint": "Tap Share, then “Add to Home Screen”",
-    "dismiss": "Later"
+    "dismiss": "Later",
+    "howTitle": "How to install?",
+    "androidStep": "From Android browser: Menu → Install app",
+    "iosStep1": "Tap the Share button",
+    "iosStep2": "Choose “Add to Home Screen”",
+    "iosStep3": "Tap “Add”"
+  },
+  "deliver": {
+    "title": "Confirm delivery",
+    "collect": "Cash to collect"
   },
   "fail": {
     "reasonLabel": "Failure reason",
@@ -89,6 +123,7 @@
     "REFUSED": "Refused",
     "SITE_CLOSED": "Site closed",
     "OTHER": "Other",
+    "noteRequired": "Write the reason to continue",
     "noteLabel": "Note (required for Other)",
     "notePlaceholder": "Write the reason…"
   },

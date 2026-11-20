@@ -35,17 +35,25 @@ export function FailForm({
   const [state, formAction, pending] = useActionState(failAction, initial);
   const [submitted, setSubmitted] = useState(false);
   const [reason, setReason] = useState<string>("CUSTOMER_ABSENT");
+  const [note, setNote] = useState("");
+  const [noteError, setNoteError] = useState(false);
 
   useEffect(() => {
     if (submitted && state.ok) router.push("/");
   }, [state, submitted, router]);
 
+  function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
+    if (reason === "OTHER" && !note.trim()) {
+      e.preventDefault();
+      setNoteError(true);
+      return;
+    }
+    setNoteError(false);
+    setSubmitted(true);
+  }
+
   return (
-    <form
-      action={formAction}
-      onSubmit={() => setSubmitted(true)}
-      className="flex flex-col gap-3"
-    >
+    <form action={formAction} onSubmit={handleSubmit} className="flex flex-col gap-3">
       <input type="hidden" name="assignmentId" value={assignmentId} />
       {fix.status === "ready" && (
         <>
@@ -55,13 +63,13 @@ export function FailForm({
         </>
       )}
       <Typography variant="label">{t(locale, "fail.reasonLabel")}</Typography>
-      <div className="flex flex-col gap-2" role="radiogroup">
+      <div className="flex flex-col gap-3" role="radiogroup">
         {REASONS.map((r) => (
           <label
             key={r}
             className={cn(
-              "flex min-h-(--touch-min) cursor-pointer items-center gap-3 rounded-lg border px-4",
-              reason === r ? "border-primary bg-muted" : "border-border",
+              "flex min-h-(--touch-action) cursor-pointer items-center gap-3 rounded-lg border px-4",
+              reason === r ? "border-2 border-foreground" : "border-border",
             )}
           >
             <input
@@ -81,21 +89,29 @@ export function FailForm({
           <Typography variant="label">{t(locale, "fail.noteLabel")}</Typography>
           <Textarea
             name="failureNote"
+            value={note}
+            onChange={(e) => {
+              setNote(e.target.value);
+              if (e.target.value.trim()) setNoteError(false);
+            }}
             placeholder={t(locale, "fail.notePlaceholder")}
             rows={3}
-            required
+            aria-invalid={noteError}
           />
+          {noteError && (
+            <Typography variant="caption" className="text-destructive">
+              {t(locale, "fail.noteRequired")}
+            </Typography>
+          )}
         </div>
       )}
-      <Typography variant="caption">
-        {fix.status === "ready"
-          ? t(locale, "detail.locationAttached")
-          : fix.status === "locating"
-            ? t(locale, "detail.locating")
-            : t(locale, "detail.locationUnavailable")}
-      </Typography>
       {!state.ok && <ErrorAlert error={tErrorCode(locale, state.code)} />}
-      <Button type="submit" size="action" variant="destructive" disabled={pending}>
+      <Button
+        type="submit"
+        size="action"
+        variant="destructive"
+        disabled={pending || reason === ""}
+      >
         <Typography variant="label">{t(locale, "detail.confirmFail")}</Typography>
       </Button>
     </form>

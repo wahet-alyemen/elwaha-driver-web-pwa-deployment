@@ -16,6 +16,7 @@ export interface DriverOrderSummary {
   branchName_en: string | null;
   branchName_ar: string | null;
   customerPhone: string | null;
+  customerNote: string | null;
   mapsUrl: string | null;
 }
 
