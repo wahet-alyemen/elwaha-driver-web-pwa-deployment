@@ -1,28 +1,23 @@
 import { cookies } from "next/headers";
+import {
+  ACCESS_TOKEN_COOKIE,
+  DEFAULT_ACCESS_TTL_S,
+  REFRESH_TOKEN_COOKIE,
+  REFRESH_TTL_S,
+  jwtExpiry,
+} from "./constants";
 
-// Driver-scoped cookie names: localhost is shared across repos during dev
-// (cookies ignore ports), so the generic access_token/refresh_token names
-// from waha-customer would clash on one test phone.
-export const ACCESS_TOKEN_COOKIE = "waha_driver_access";
-export const REFRESH_TOKEN_COOKIE = "waha_driver_refresh";
+// Auth cookie names live in constants.ts (the proxy needs them too).
+export { ACCESS_TOKEN_COOKIE, REFRESH_TOKEN_COOKIE };
 export const LOCALE_COOKIE = "waha-driver-locale";
 
 const isProd = process.env.NODE_ENV === "production";
-const DEFAULT_ACCESS_TTL_SECONDS = 15 * 60;
-const REFRESH_TTL_SECONDS = 60 * 60 * 24 * 30; // 30 days, mirrors backend rotation
 
-function decodeJwtExpirySeconds(token: string): number {
-  try {
-    const payloadB64 = token.split(".")[1];
-    const payload = JSON.parse(Buffer.from(payloadB64, "base64url").toString("utf8")) as {
-      exp?: number;
-    };
-    if (!payload.exp) return DEFAULT_ACCESS_TTL_SECONDS;
-    const remaining = payload.exp - Math.floor(Date.now() / 1000);
-    return remaining > 0 ? remaining : DEFAULT_ACCESS_TTL_SECONDS;
-  } catch {
-    return DEFAULT_ACCESS_TTL_SECONDS;
-  }
+function remainingSeconds(token: string): number {
+  const exp = jwtExpiry(token);
+  if (exp === null) return DEFAULT_ACCESS_TTL_S;
+  const remaining = exp - Math.floor(Date.now() / 1000);
+  return remaining > 0 ? remaining : DEFAULT_ACCESS_TTL_S;
 }
 
 export async function setAuthCookies(accessToken: string, refreshToken: string) {
@@ -32,14 +27,14 @@ export async function setAuthCookies(accessToken: string, refreshToken: string) 
     secure: isProd,
     sameSite: "lax",
     path: "/",
-    maxAge: decodeJwtExpirySeconds(accessToken),
+    maxAge: remainingSeconds(accessToken),
   });
   store.set(REFRESH_TOKEN_COOKIE, refreshToken, {
     httpOnly: true,
     secure: isProd,
     sameSite: "strict",
     path: "/",
-    maxAge: REFRESH_TTL_SECONDS,
+    maxAge: REFRESH_TTL_S,
   });
 }
 

@@ -2,6 +2,9 @@
 
 import { revalidatePath } from "next/cache";
 import { ApiError } from "@/lib/api/errors";
+import { authFetchJson } from "@/lib/api/api-client";
+import { withSessionRetry } from "@/lib/auth/refresh";
+import type { SessionUser } from "@/lib/auth/session";
 import type { ActionResult } from "@/lib/auth/actions";
 import { deliverTicket, failTicket, pickupTicket, stopSharing } from "./service";
 import { connectionStatus, issueLink } from "./service";
@@ -31,7 +34,7 @@ export async function pickupAction(
   assignmentId: string,
 ): Promise<ActionResult & { ticketId?: string }> {
   try {
-    await pickupTicket(assignmentId);
+    await withSessionRetry(() => pickupTicket(assignmentId));
     revalidatePath("/");
     revalidatePath(`/tasks/${assignmentId}`);
     return { ok: true, ticketId: assignmentId };
@@ -47,7 +50,7 @@ export async function deliverAction(
   const assignmentId = String(formData.get("assignmentId") ?? "");
   if (!assignmentId) return { ok: false, code: "ASSIGNMENT_NOT_FOUND" };
   try {
-    await deliverTicket(assignmentId, proofFrom(formData));
+    await withSessionRetry(() => deliverTicket(assignmentId, proofFrom(formData)));
     revalidatePath("/");
     revalidatePath(`/tasks/${assignmentId}`);
     return { ok: true };
@@ -65,11 +68,13 @@ export async function failAction(
   const failureNote = String(formData.get("failureNote") ?? "").trim();
   if (!assignmentId) return { ok: false, code: "ASSIGNMENT_NOT_FOUND" };
   try {
-    await failTicket(
-      assignmentId,
-      failureReason,
-      failureNote ? failureNote : undefined,
-      proofFrom(formData),
+    await withSessionRetry(() =>
+      failTicket(
+        assignmentId,
+        failureReason,
+        failureNote ? failureNote : undefined,
+        proofFrom(formData),
+      ),
     );
     revalidatePath("/");
     revalidatePath(`/tasks/${assignmentId}`);
@@ -81,7 +86,7 @@ export async function failAction(
 
 export async function stopSharingAction(): Promise<ActionResult> {
   try {
-    await stopSharing();
+    await withSessionRetry(() => stopSharing());
     await clearTrackState();
     revalidatePath("/");
     revalidatePath("/tracking");
@@ -98,11 +103,11 @@ export interface ConnectResult extends ActionResult {
 }
 
 // D6: issues a fresh OwnTracks config link (bumps trackingTokenVersion).
-// 409 NO_ACTIVE_WINDOW surfaces as { ok:false } — callers hide the
-// button when no Started ticket exists, so this is a race guard only.
+// 409 NO_ACTIVE_WINDOW surfaces as { ok:false } — callers render the button
+// disabled when no Started ticket exists, so this is a race guard only.
 export async function connectAction(): Promise<ConnectResult> {
   try {
-    const link = await issueLink();
+    const link = await withSessionRetry(() => issueLink());
     return { ok: true, configUrl: link.configUrl };
   } catch (e) {
     return toResult(e, "NO_ACTIVE_WINDOW");
@@ -115,11 +120,29 @@ export async function pollStatusAction(
   sinceIso: string,
 ): Promise<(ConnectionStatus & { at: string }) | null> {
   try {
-    const s = await connectionStatus(sinceIso);
+    const s = await withSessionRetry(() => connectionStatus(sinceIso));
     return { ...s, at: new Date().toISOString() };
   } catch (e) {
     if (e instanceof ApiError && e.statusCode === 401) return null;
     return { connected: false, lastAcceptedAt: null, at: new Date().toISOString() };
+  }
+}
+
+// ── Session keeper ping (PWA idle-proofing) ────────────────────────
+// Silent, cheap, and cookie-safe: the request passes through the edge proxy,
+// so an expiring access token is rotated BEFORE it dies while the installed
+// app sits open/asleep. "expired" only when the refresh family itself is
+// rejected — the caller then routes to login. Never throws for outages.
+export async function pingSessionAction(): Promise<"ok" | "expired" | "unreachable"> {
+  try {
+    // Goes through withSessionRetry: a 401 here (access rejected by the
+    // backend even though its exp looked fresh, e.g. clock skew) rotates once
+    // and retries. Only a 401 that survives the rotation means logged out.
+    await withSessionRetry(() => authFetchJson<SessionUser>("/auth/me"));
+    return "ok";
+  } catch (e) {
+    if (e instanceof ApiError && e.statusCode === 401) return "expired";
+    return "unreachable";
   }
 }
 
