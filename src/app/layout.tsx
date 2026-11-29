@@ -7,6 +7,7 @@ import { OfflineBanner } from "@/components/offline-banner";
 import { SessionKeeper } from "@/components/session-keeper";
 import { ServiceWorkerRegister } from "@/components/service-worker-register";
 import { Notifier } from "@/components/notifier";
+import { DesktopAlertPrompt } from "@/components/desktop-alert-prompt";
 import { LOCALE_COOKIE } from "@/lib/auth/cookies";
 import { DEFAULT_LOCALE, type Locale } from "@/i18n";
 
@@ -55,7 +56,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <SessionKeeper />
         <ServiceWorkerRegister />
         <Notifier locale={locale} />
-        <main className="mx-auto flex w-full max-w-xl flex-1 flex-col gap-4 p-4 pb-24">{children}</main>
+        <main className="mx-auto flex w-full max-w-xl flex-1 flex-col gap-4 p-4 pb-24"><DesktopAlertPrompt locale={locale} />{children}</main>
         <TabBar locale={locale} />
         <Toaster position="top-center" />
       </body>

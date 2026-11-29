@@ -63,6 +63,8 @@
     "subscribeFailed": "Couldn't enable alerts — try again",
     "mute": "Mute sounds",
     "unmute": "Unmute sounds",
+    "enableBanner": "Enable desktop alerts",
+    "bannerLater": "Later",
     "markAllRead": "Mark all read",
     "handled": "Handled",
     "newTitle": "Waha Driver",

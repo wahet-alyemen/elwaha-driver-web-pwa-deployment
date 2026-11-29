@@ -63,6 +63,8 @@
     "subscribeFailed": "تعذّر التفعيل — حاول مجددًا",
     "mute": "كتم الصوت",
     "unmute": "إلغاء كتم الصوت",
+    "enableBanner": "تفعيل تنبيهات سطح المكتب",
+    "bannerLater": "لاحقًا",
     "markAllRead": "تعليم الكل كمقروء",
     "handled": "تم التعامل",
     "newTitle": "واحة سائق",
