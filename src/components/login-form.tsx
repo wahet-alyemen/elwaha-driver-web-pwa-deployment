@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { Eye, EyeOff } from "lucide-react";
+import { Eye, EyeOff, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -86,6 +86,7 @@ export function LoginForm({ locale }: { locale: Locale }) {
               </div>
             </div>
             <Button type="submit" size="action" disabled={pending}>
+              {pending && <Loader2 className="size-5 animate-spin" aria-hidden />}
               <Typography variant="label">
                 {pending ? t(locale, "auth.signingIn") : t(locale, "auth.submit")}
               </Typography>

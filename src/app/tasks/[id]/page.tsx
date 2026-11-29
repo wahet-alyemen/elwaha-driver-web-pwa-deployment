@@ -12,6 +12,7 @@ import { StopSharingButton } from "@/components/stop-sharing-button";
 import { getLocale } from "@/lib/auth/actions";
 import { getSessionUser } from "@/lib/auth/session";
 import { listMine } from "@/lib/delivery/service";
+import { formatEgp } from "@/lib/money";
 import { ApiError } from "@/lib/api/errors";
 import { t } from "@/i18n";
 
@@ -40,7 +41,7 @@ async function TaskContent({ params }: { params: Promise<{ id: string }> }) {
   try {
     feed = await listMine();
   } catch (e) {
-    if (e instanceof ApiError && e.statusCode === 401) redirect("/login");
+    if (e instanceof ApiError && e.statusCode === 401) redirect("/login?reason=expired");
     return <ErrorAlert error={t(locale, "errors.BACKEND_UNREACHABLE")} variant="warning" />;
   }
 
@@ -95,7 +96,7 @@ async function TaskContent({ params }: { params: Promise<{ id: string }> }) {
       </Card>
 
       {ticket.order.customerNote && (
-        <div className="rounded-xl bg-muted px-4 py-3">
+        <div className="rounded-xl border border-border bg-muted px-4 py-3">
           <Typography variant="label">{t(locale, "detail.customerNote")}</Typography>
           <Typography variant="body" dir="auto" className="mt-1">
             {ticket.order.customerNote}
@@ -115,15 +116,28 @@ async function TaskContent({ params }: { params: Promise<{ id: string }> }) {
             </Button>
           </a>
         ) : (
-          <Typography variant="caption">{t(locale, "detail.noPhone")}</Typography>
+          <div className="flex flex-col gap-1">
+            <Button size="action" variant="outline" disabled>
+              <Phone className="size-5" />
+              <Typography variant="label">{t(locale, "detail.callCustomer")}</Typography>
+            </Button>
+            <Typography variant="caption" className="text-center text-muted-foreground">
+              {t(locale, "detail.noPhone")}
+            </Typography>
+          </div>
         )}
-        {ticket.order.mapsUrl && (
+        {ticket.order.mapsUrl ? (
           <a href={ticket.order.mapsUrl} target="_blank" rel="noopener noreferrer">
             <Button size="action" variant="outline">
               <MapPin className="size-5" />
               <Typography variant="label">{t(locale, "detail.openInMaps")}</Typography>
             </Button>
           </a>
+        ) : (
+          <Button size="action" variant="outline" disabled>
+            <MapPin className="size-5" />
+            <Typography variant="label">{t(locale, "detail.openInMaps")}</Typography>
+          </Button>
         )}
       </div>
 
@@ -133,7 +147,7 @@ async function TaskContent({ params }: { params: Promise<{ id: string }> }) {
             {t(locale, "detail.total")}
           </Typography>
           <Typography variant="body" dir="ltr">
-            {ticket.order.total}
+            {formatEgp(ticket.order.total, locale)}
           </Typography>
         </div>
         {branchName && (
@@ -146,7 +160,13 @@ async function TaskContent({ params }: { params: Promise<{ id: string }> }) {
         )}
       </dl>
 
-      {ticket.state === "Assigned" || ticket.state === "Started" ? (
+      {/* State-based bar: Assigned → pickup only; Started → deliver + fail;
+          Closed → caption. Each state shows exactly the actions it allows. */}
+      {ticket.state === "Closed" ? (
+        <Typography variant="caption" className="text-center">
+          {t(locale, "status.closed")}
+        </Typography>
+      ) : (
         <div className="fixed inset-x-0 bottom-0 z-10 border-t border-border bg-card">
           <div className="mx-auto flex w-full max-w-xl flex-col gap-3 p-4 pb-[calc(1rem+4.5rem)]">
             {ticket.state === "Assigned" && (
@@ -172,8 +192,6 @@ async function TaskContent({ params }: { params: Promise<{ id: string }> }) {
             )}
           </div>
         </div>
-      ) : (
-        <Typography variant="caption">{t(locale, "status.closed")}</Typography>
       )}
 
       {ticket.state === "Started" && <StopSharingButton locale={locale} />}

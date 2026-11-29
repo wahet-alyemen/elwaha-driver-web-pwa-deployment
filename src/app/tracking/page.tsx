@@ -31,12 +31,15 @@ async function TrackingContent() {
   try {
     feed = await listMine();
   } catch (e) {
-    if (e instanceof ApiError && e.statusCode === 401) redirect("/login");
+    if (e instanceof ApiError && e.statusCode === 401) redirect("/login?reason=expired");
     return <ErrorAlert error={t(locale, "errors.BACKEND_UNREACHABLE")} variant="warning" />;
   }
 
   // Decision 1: the connect entry only exists while a Started ticket is open.
+  // No-hidden-buttons rule: with an Assigned ticket but no Started one,
+  // render Connect disabled + connect.noWindow hint instead of hiding it.
   const hasStartedTicket = feed.open.some((x) => x.state === "Started");
+  const hasOpenTicket = feed.open.length > 0;
 
   return (
     <div className="flex flex-col gap-4">
@@ -49,7 +52,11 @@ async function TrackingContent() {
         </div>
       </header>
 
-      <TrackingPoller locale={locale} hasStartedTicket={hasStartedTicket} />
+      <TrackingPoller
+        locale={locale}
+        hasStartedTicket={hasStartedTicket}
+        hasOpenTicket={hasOpenTicket}
+      />
 
       <details className="rounded-xl border border-border bg-card p-4" open={!hasStartedTicket}>
         <summary className="cursor-pointer">

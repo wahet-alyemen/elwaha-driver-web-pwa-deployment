@@ -47,7 +47,7 @@ async function HomeContent() {
   try {
     feed = await listMine();
   } catch (e) {
-    if (e instanceof ApiError && e.statusCode === 401) redirect("/login");
+    if (e instanceof ApiError && e.statusCode === 401) redirect("/login?reason=expired");
     return (
       <div className="flex flex-col gap-4">
         <ErrorAlert error={t(locale, "errors.BACKEND_UNREACHABLE")} variant="warning" />

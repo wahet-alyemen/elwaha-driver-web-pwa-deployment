@@ -2,6 +2,7 @@
 
 import { useActionState, useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
+import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Typography } from "@/components/ui/typography";
 import { Textarea } from "@/components/ui/textarea";
@@ -105,13 +106,19 @@ export function FailForm({
           )}
         </div>
       )}
-      {!state.ok && <ErrorAlert error={tErrorCode(locale, state.code)} />}
+      {!state.ok && (
+        <ErrorAlert
+          error={tErrorCode(locale, state.code)}
+          variant={state.code === "BACKEND_UNREACHABLE" ? "warning" : "destructive"}
+        />
+      )}
       <Button
         type="submit"
         size="action"
         variant="destructive"
         disabled={pending || reason === ""}
       >
+        {pending && <Loader2 className="size-5 animate-spin" aria-hidden />}
         <Typography variant="label">{t(locale, "detail.confirmFail")}</Typography>
       </Button>
     </form>

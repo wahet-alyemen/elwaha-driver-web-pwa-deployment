@@ -4,7 +4,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { API_BASE_URL } from "@/lib/api/config";
 import { ApiError } from "@/lib/api/errors";
-import { clearAuthCookies, setAuthCookies, LOCALE_COOKIE } from "./cookies";
+import { clearAuthCookies, setAuthCookies, LOCALE_COOKIE, REFRESH_TOKEN_COOKIE } from "./cookies";
 import { normalizeToE164 } from "./phone";
 import { DEFAULT_LOCALE, LOCALES, type Locale } from "@/i18n";
 
@@ -56,7 +56,7 @@ export async function login(_prev: ActionResult | null, formData: FormData): Pro
 
 export async function logout(): Promise<void> {
   const store = await cookies();
-  const refreshToken = store.get("waha_driver_refresh")?.value;
+  const refreshToken = store.get(REFRESH_TOKEN_COOKIE)?.value;
   if (refreshToken) {
     await fetch(`${API_BASE_URL}/auth/logout`, {
       method: "POST",
