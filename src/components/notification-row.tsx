@@ -22,7 +22,7 @@ export function NotificationRow({
   const body = (
     <span className="flex flex-col gap-1">
       <span className="flex items-center gap-2">
-        {!item.readAt && (
+        {!item.readAt && !item.resolvedAt && (
           <span
             aria-hidden
             className="size-2 shrink-0 rounded-full bg-primary"
