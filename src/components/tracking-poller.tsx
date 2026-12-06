@@ -20,8 +20,20 @@ import { t, tErrorCode } from "@/i18n";
 
 type PollState = "idle" | "waiting" | "live" | "failed";
 
+// Waiting sub-state from the phone heartbeat: the server bumps it on every
+// ping that passed credentials — stored or discarded. So the driver sees
+// WHY nothing "happened" yet instead of an eternal silent wait:
+//  - silent: no heartbeat at all → the import dialog is pending / app dead
+//  - weak:   heartbeats flowing but every fix discarded (accuracy > 30 m,
+//            typical indoors) → step outside
+//  - fresh:  first seconds after firing the deep link — give it a moment
+//            before claiming "silent".
+type WaitReason = "fresh" | "silent" | "weak" | "trying";
+
 const FAST_MS = 15_000; // 15s × 2min, then 60s backoff (decision 3, bounded)
 const FAST_WINDOW_MS = 2 * 60_000;
+const SILENT_AFTER_MS = 12_000;
+const LINK_GRACE_MS = 1500; // deep-link handoff check
 
 const PLAY_STORE = "https://play.google.com/store/apps/details?id=org.owntracks.android";
 const APP_STORE = "https://apps.apple.com/us/app/owntracks/id692424691";
@@ -32,6 +44,8 @@ const APP_STORE = "https://apps.apple.com/us/app/owntracks/id692424691";
 // Auto-retries with backoff while a Started ticket is open; a manual or
 // trip-auto stop quiets the phone server-side (stopped flag), so the
 // poller parks until the driver reconnects.
+// Liveness baseline is server-side (lastLinkIssuedAt) — no phone clock
+// involved, so a skewed phone can no longer suppress "connected".
 export function TrackingPoller({
   locale,
   hasStartedTicket,
@@ -44,36 +58,45 @@ export function TrackingPoller({
   const router = useRouter();
   const [phase, setPhase] = useState<PollState>(hasStartedTicket ? "waiting" : "idle");
   const [lastPing, setLastPing] = useState<string | null>(null);
+  const [waitReason, setWaitReason] = useState<WaitReason>("fresh");
+  const [waitStart, setWaitStart] = useState(() => Date.now());
+  const [linkMissed, setLinkMissed] = useState(false);
   const [errorCode, setErrorCode] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
   const [configUrl, setConfigUrl] = useState<string | null>(null);
   const [stopped, setStopped] = useState(false);
-  const sinceRef = useRef<string>(new Date().toISOString());
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     if (!hasStartedTicket || stopped) return;
     let cancelled = false;
-    sinceRef.current = new Date().toISOString();
     const run = async () => {
       if (cancelled) return;
-      const res = await pollStatusAction(sinceRef.current);
+      const res = await pollStatusAction();
       if (cancelled) return;
       if (res === null) {
         router.push("/login?reason=expired");
         return;
       }
       if (res.lastAcceptedAt) setLastPing(res.lastAcceptedAt);
+      const elapsed = Date.now() - waitStart;
       if (res.connected) {
         setPhase("live");
         setTrackState(true).catch(() => {});
-      } else if (
-        Date.now() - new Date(sinceRef.current).getTime() >
-        FAST_WINDOW_MS
-      ) {
+      } else if (elapsed > FAST_WINDOW_MS) {
         setPhase("failed");
       }
-      const elapsed = Date.now() - new Date(sinceRef.current).getTime();
+      // Waiting sub-state from this poll's heartbeat (never in render —
+      // Date.now() is impure; this is the effect body, always fresh).
+      setWaitReason(
+        res.lastAttemptAt && res.lastAttemptAccuracy != null && res.lastAttemptAccuracy > 30
+          ? "weak"
+          : res.lastAttemptAt
+            ? "trying"
+            : elapsed > SILENT_AFTER_MS
+              ? "silent"
+              : "fresh",
+      );
       timerRef.current = setTimeout(run, elapsed < FAST_WINDOW_MS ? FAST_MS : 60_000);
     };
     const t = setTimeout(run, 2_000);
@@ -82,7 +105,7 @@ export function TrackingPoller({
       clearTimeout(t);
       if (timerRef.current) clearTimeout(timerRef.current);
     };
-  }, [hasStartedTicket, stopped, router]);
+  }, [hasStartedTicket, stopped, router, waitStart]);
 
   async function handleConnect() {
     setBusy(true);
@@ -91,11 +114,18 @@ export function TrackingPoller({
       const res = await connectAction();
       if (res.ok && res.configUrl) {
         setConfigUrl(res.configUrl);
-        // Fresh baseline: points from before this link must not count.
-        sinceRef.current = new Date().toISOString();
+        setLinkMissed(false);
         setStopped(false);
+        setWaitStart(Date.now());
+        setWaitReason("fresh");
         setPhase("waiting");
         window.location.href = res.configUrl;
+        // Handoff check: if the page is still visible after the grace
+        // window, the deep link did not open the app — surface the install
+        // hint instead of leaving the driver with a silent nothing.
+        setTimeout(() => {
+          if (document.visibilityState === "visible") setLinkMissed(true);
+        }, LINK_GRACE_MS);
       } else {
         setErrorCode(res.code);
       }
@@ -128,6 +158,7 @@ export function TrackingPoller({
     }
   }
 
+  // Waiting message from the heartbeat state set by the poll loop.
   const badge =
     phase === "live" ? (
       <TrackStateChip state="LIVE" />
@@ -138,6 +169,13 @@ export function TrackingPoller({
     ) : (
       <Badge variant="secondary">OFF</Badge>
     );
+
+  const waitingText =
+    waitReason === "weak"
+      ? t(locale, "connect.stateWeak")
+      : waitReason === "silent"
+        ? t(locale, "connect.stateSilent")
+        : t(locale, "connect.stateWaiting");
 
   return (
     <div className="flex flex-col gap-4 pb-24">
@@ -159,9 +197,11 @@ export function TrackingPoller({
             {phase === "live"
               ? t(locale, "connect.stateConnected")
               : phase === "failed"
-                ? t(locale, "connect.stateFailed")
+                ? waitReason === "weak"
+                  ? waitingText
+                  : t(locale, "connect.stateFailed")
                 : phase === "waiting"
-                  ? t(locale, "connect.stateWaiting")
+                  ? waitingText
                   : stopped
                     ? t(locale, "assignments.sharingStopped")
                     : hasOpenTicket
@@ -173,6 +213,13 @@ export function TrackingPoller({
           )}
         </CardContent>
       </Card>
+
+      {linkMissed && (
+        <ErrorAlert
+          error={t(locale, "connect.installMissed")}
+          variant="warning"
+        />
+      )}
 
       {errorCode && (
         <ErrorAlert
