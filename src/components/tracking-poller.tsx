@@ -34,6 +34,49 @@ const FAST_MS = 15_000; // 15s × 2min, then 60s backoff (decision 3, bounded)
 const FAST_WINDOW_MS = 2 * 60_000;
 const SILENT_AFTER_MS = 12_000;
 const LINK_GRACE_MS = 1500; // deep-link handoff check
+const CONFIG_KEY = "waha-driver-track-config";
+const CONFIG_TTL_MS = 10 * 60_000;
+
+// The issued config survives Android recycling the PWA while the driver is
+// in OwnTracks: sessionStorage restore puts the page back into "waiting"
+// instead of offering an active Connect whose tap would issue a fresh link
+// and invalidate the config the driver just imported (version bump).
+function loadSavedConfig(): { configUrl: string; at: number } | null {
+  try {
+    const raw = window.sessionStorage.getItem(CONFIG_KEY);
+    if (!raw) return null;
+    const saved = JSON.parse(raw) as { configUrl?: string; at?: number };
+    if (
+      typeof saved.configUrl !== "string" ||
+      typeof saved.at !== "number" ||
+      Date.now() - saved.at > CONFIG_TTL_MS
+    ) {
+      return null;
+    }
+    return { configUrl: saved.configUrl, at: saved.at };
+  } catch {
+    return null;
+  }
+}
+
+function saveConfig(configUrl: string): void {
+  try {
+    window.sessionStorage.setItem(
+      CONFIG_KEY,
+      JSON.stringify({ configUrl, at: Date.now() }),
+    );
+  } catch {
+    // Storage unavailable — a recycle just falls back to a fresh Connect.
+  }
+}
+
+function clearConfig(): void {
+  try {
+    window.sessionStorage.removeItem(CONFIG_KEY);
+  } catch {
+    // Storage unavailable — nothing to clear.
+  }
+}
 
 const PLAY_STORE = "https://play.google.com/store/apps/details?id=org.owntracks.android";
 const APP_STORE = "https://apps.apple.com/us/app/owntracks/id692424691";
@@ -63,7 +106,12 @@ export function TrackingPoller({
   const [linkMissed, setLinkMissed] = useState(false);
   const [errorCode, setErrorCode] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
-  const [configUrl, setConfigUrl] = useState<string | null>(null);
+  // Restored first (Android recycled the page mid-import) so the driver
+  // lands back on the waiting spinner, never on an active Connect that
+  // would invalidate the config they just imported.
+  const [configUrl, setConfigUrl] = useState<string | null>(() =>
+    hasStartedTicket ? loadSavedConfig()?.configUrl ?? null : null,
+  );
   const [stopped, setStopped] = useState(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -114,6 +162,7 @@ export function TrackingPoller({
       const res = await connectAction();
       if (res.ok && res.configUrl) {
         setConfigUrl(res.configUrl);
+        saveConfig(res.configUrl);
         setLinkMissed(false);
         setStopped(false);
         setWaitStart(Date.now());
@@ -143,6 +192,7 @@ export function TrackingPoller({
       const res = await stopSharingAction();
       if (res.ok) {
         setConfigUrl(null);
+        clearConfig();
         // Park the poller: the server flag already quieted the phone, and
         // resuming happens through Connect (re-issue clears the flag).
         setStopped(true);
