@@ -114,17 +114,24 @@ export async function connectAction(): Promise<ConnectResult> {
   }
 }
 
-// D7 poll step: liveness since the given ISO instant. Null on auth loss
-// (caller redirects to login); never throws for backend outages.
-export async function pollStatusAction(
-  sinceIso: string,
-): Promise<(ConnectionStatus & { at: string }) | null> {
+// D7 poll step: liveness + phone heartbeat, baseline on the server clock.
+// Null on auth loss (caller redirects to login); never throws for backend
+// outages.
+export async function pollStatusAction(): Promise<
+  (ConnectionStatus & { at: string }) | null
+> {
   try {
-    const s = await withSessionRetry(() => connectionStatus(sinceIso));
+    const s = await withSessionRetry(() => connectionStatus());
     return { ...s, at: new Date().toISOString() };
   } catch (e) {
     if (e instanceof ApiError && e.statusCode === 401) return null;
-    return { connected: false, lastAcceptedAt: null, at: new Date().toISOString() };
+    return {
+      connected: false,
+      lastAcceptedAt: null,
+      lastAttemptAt: null,
+      lastAttemptAccuracy: null,
+      at: new Date().toISOString(),
+    };
   }
 }
 

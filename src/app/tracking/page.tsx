@@ -68,6 +68,7 @@ async function TrackingContent() {
             t(locale, "connect.guideStep2"),
             t(locale, "connect.guideStep3"),
             t(locale, "connect.guideStep4"),
+            t(locale, "connect.guideStep5"),
           ].map((step, i) => (
             <li key={i} className="flex items-start gap-3">
               <span

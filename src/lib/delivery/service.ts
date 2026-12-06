@@ -49,6 +49,11 @@ export interface TrackingLink {
 export interface ConnectionStatus {
   connected: boolean;
   lastAcceptedAt: string | null;
+  // Phone heartbeat: bumped on every ping that passed credentials —
+  // stored or discarded. Lets the poller distinguish "phone silent
+  // (import pending / app dead)" from "phone talking but weak fix".
+  lastAttemptAt: string | null;
+  lastAttemptAccuracy: number | null;
 }
 
 // D6: 409 NO_ACTIVE_WINDOW when no started ticket — caller decides.
@@ -58,11 +63,10 @@ export function issueLink(): Promise<TrackingLink> {
   });
 }
 
-// D7 (nested): liveness of the driver's own link.
-export function connectionStatus(sinceIso: string): Promise<ConnectionStatus> {
-  return authFetchJson<ConnectionStatus>(
-    `/delivery/tracking/link/status?since=${encodeURIComponent(sinceIso)}`,
-  );
+// D7 (nested): liveness of the driver's own link. Baseline lives on the
+// server (lastLinkIssuedAt) — no since param, no phone-clock skew.
+export function connectionStatus(): Promise<ConnectionStatus> {
+  return authFetchJson<ConnectionStatus>("/delivery/tracking/link/status");
 }
 
 // D8: 204, no body — no JSON to parse.
