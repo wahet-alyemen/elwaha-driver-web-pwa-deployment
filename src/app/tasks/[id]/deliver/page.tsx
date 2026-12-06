@@ -32,7 +32,7 @@ async function DeliverContent({ params }: { params: Promise<{ id: string }> }) {
   try {
     feed = await listMine();
   } catch (e) {
-    if (e instanceof ApiError && e.statusCode === 401) redirect("/login");
+    if (e instanceof ApiError && e.statusCode === 401) redirect("/login?reason=expired");
     return <ErrorAlert error={t(locale, "errors.BACKEND_UNREACHABLE")} variant="warning" />;
   }
 

@@ -31,11 +31,15 @@ const ERROR_CODES = new Set([
   "ASSIGNMENT_NOT_STARTED",
   "ASSIGNMENT_ALREADY_STARTED",
   "ASSIGNMENT_CLOSED",
+  "ORDER_NOT_ASSIGNABLE",
   "NO_ACTIVE_WINDOW",
   "FAILURE_REASON_INVALID",
   "FAILURE_NOTE_REQUIRED",
   "FORBIDDEN",
   "LOGIN_FAILED",
+  "BACKEND_UNREACHABLE",
+  "UNAUTHORIZED",
+  "INVALID_PHONE",
 ]);
 
 export function tErrorCode(locale: Locale, code: string | undefined): string {

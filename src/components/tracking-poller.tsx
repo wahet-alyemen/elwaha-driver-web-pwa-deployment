@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { Loader2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { TrackStateChip } from "@/components/status-chip";
 import { Button } from "@/components/ui/button";
@@ -25,15 +26,20 @@ const FAST_WINDOW_MS = 2 * 60_000;
 const PLAY_STORE = "https://play.google.com/store/apps/details?id=org.owntracks.android";
 const APP_STORE = "https://apps.apple.com/us/app/owntracks/id692424691";
 
-// D6 → D7 lifecycle. Bottom bar morphs Connect → Open OwnTracks →
-// Stop sharing. Auto-retries with backoff while a Started ticket is
-// open; everything dies with the trip (phone-light rule).
+// D6 → D7 lifecycle. One primary action at a time: Connect (no config
+// yet) or Open OwnTracks (re-fire the known config). Stop is always
+// visible while a trip is open, and "new config" covers rotation cases.
+// Auto-retries with backoff while a Started ticket is open; a manual or
+// trip-auto stop quiets the phone server-side (stopped flag), so the
+// poller parks until the driver reconnects.
 export function TrackingPoller({
   locale,
   hasStartedTicket,
+  hasOpenTicket = false,
 }: {
   locale: Locale;
   hasStartedTicket: boolean;
+  hasOpenTicket?: boolean;
 }) {
   const router = useRouter();
   const [phase, setPhase] = useState<PollState>(hasStartedTicket ? "waiting" : "idle");
@@ -41,19 +47,20 @@ export function TrackingPoller({
   const [errorCode, setErrorCode] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
   const [configUrl, setConfigUrl] = useState<string | null>(null);
+  const [stopped, setStopped] = useState(false);
   const sinceRef = useRef<string>(new Date().toISOString());
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    if (!hasStartedTicket) return;
-    let stopped = false;
+    if (!hasStartedTicket || stopped) return;
+    let cancelled = false;
     sinceRef.current = new Date().toISOString();
     const run = async () => {
-      if (stopped) return;
+      if (cancelled) return;
       const res = await pollStatusAction(sinceRef.current);
-      if (stopped) return;
+      if (cancelled) return;
       if (res === null) {
-        router.push("/login");
+        router.push("/login?reason=expired");
         return;
       }
       if (res.lastAcceptedAt) setLastPing(res.lastAcceptedAt);
@@ -71,42 +78,53 @@ export function TrackingPoller({
     };
     const t = setTimeout(run, 2_000);
     return () => {
-      stopped = true;
+      cancelled = true;
       clearTimeout(t);
       if (timerRef.current) clearTimeout(timerRef.current);
     };
-  }, [hasStartedTicket, router]);
+  }, [hasStartedTicket, stopped, router]);
 
   async function handleConnect() {
     setBusy(true);
     setErrorCode(undefined);
-    const res = await connectAction();
-    setBusy(false);
-    if (res.ok && res.configUrl) {
-      setConfigUrl(res.configUrl);
-      window.location.href = res.configUrl;
-    } else {
-      setErrorCode(res.code);
+    try {
+      const res = await connectAction();
+      if (res.ok && res.configUrl) {
+        setConfigUrl(res.configUrl);
+        // Fresh baseline: points from before this link must not count.
+        sinceRef.current = new Date().toISOString();
+        setStopped(false);
+        setPhase("waiting");
+        window.location.href = res.configUrl;
+      } else {
+        setErrorCode(res.code);
+      }
+    } catch {
+      setErrorCode("BACKEND_UNREACHABLE");
+    } finally {
+      setBusy(false);
     }
-  }
-
-  function handleOpenOwnTracks() {
-    if (configUrl) window.location.href = configUrl;
-    else void handleConnect();
   }
 
   async function handleStop() {
     setBusy(true);
-    const res = await stopSharingAction();
-    setBusy(false);
-    if (res.ok) {
-      setConfigUrl(null);
-      // Fresh baseline: the pre-stop point must not count as live.
-      sinceRef.current = new Date().toISOString();
-      setPhase("idle");
-      router.refresh();
-    } else {
-      setErrorCode(res.code);
+    setErrorCode(undefined);
+    try {
+      const res = await stopSharingAction();
+      if (res.ok) {
+        setConfigUrl(null);
+        // Park the poller: the server flag already quieted the phone, and
+        // resuming happens through Connect (re-issue clears the flag).
+        setStopped(true);
+        setPhase("idle");
+        router.refresh();
+      } else {
+        setErrorCode(res.code);
+      }
+    } catch {
+      setErrorCode("BACKEND_UNREACHABLE");
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -144,7 +162,11 @@ export function TrackingPoller({
                 ? t(locale, "connect.stateFailed")
                 : phase === "waiting"
                   ? t(locale, "connect.stateWaiting")
-                  : t(locale, "connect.soon")}
+                  : stopped
+                    ? t(locale, "assignments.sharingStopped")
+                    : hasOpenTicket
+                      ? t(locale, "connect.noWindow")
+                      : t(locale, "connect.soon")}
           </Typography>
           {phase !== "idle" && (
             <Typography variant="caption">{t(locale, "connect.checking")}</Typography>
@@ -152,52 +174,82 @@ export function TrackingPoller({
         </CardContent>
       </Card>
 
-      {errorCode && <ErrorAlert error={tErrorCode(locale, errorCode)} />}
+      {errorCode && (
+        <ErrorAlert
+          error={tErrorCode(locale, errorCode)}
+          variant={errorCode === "BACKEND_UNREACHABLE" ? "warning" : "destructive"}
+        />
+      )}
 
-      {hasStartedTicket && (
-        <div className="fixed inset-x-0 bottom-0 z-10 border-t border-border bg-card">
-          <div className="mx-auto flex w-full max-w-xl flex-col gap-3 p-4 pb-[calc(1rem+4.5rem)]">
-            {phase === "live" ? (
-              <Button size="action" variant="outline" onClick={handleStop} disabled={busy}>
-                <Typography variant="label">
-                  {t(locale, "assignments.stopSharing")}
-                </Typography>
+      {/* State-based bar: not connected → Connect (disabled with its reason
+          while there is nothing to connect); waiting for the first ping →
+          disabled Connect with spinner; live → Stop sharing only. */}
+      <div className="fixed inset-x-0 bottom-0 z-10 border-t border-border bg-card">
+        <div className="mx-auto flex w-full max-w-xl flex-col gap-3 p-4 pb-[calc(1rem+4.5rem)]">
+          {phase === "live" ? (
+            <Button size="action" variant="outline" onClick={handleStop} disabled={busy}>
+              {busy && <Loader2 className="size-5 animate-spin" aria-hidden />}
+              <Typography variant="label">
+                {t(locale, "assignments.stopSharing")}
+              </Typography>
+            </Button>
+          ) : hasStartedTicket && !stopped && configUrl ? (
+            <>
+              <Button size="action" disabled>
+                <Loader2 className="size-5 animate-spin" aria-hidden />
+                <Typography variant="label">{t(locale, "connect.connectCta")}</Typography>
               </Button>
-            ) : (
-              <>
-                <Button size="action" onClick={handleConnect} disabled={busy}>
-                  <Typography variant="label">{t(locale, "connect.connectCta")}</Typography>
-                </Button>
-                {configUrl !== null || phase !== "idle" ? (
-                  <Button size="action" variant="secondary" onClick={handleOpenOwnTracks} disabled={busy}>
-                    <Typography variant="label">
-                      {t(locale, "connect.openOwnTracks")}
-                    </Typography>
-                  </Button>
-                ) : null}
-              </>
-            )}
-            <div className="flex items-center justify-center gap-4">
-              <a
-                href={PLAY_STORE}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-sm font-medium text-muted-foreground underline underline-offset-4"
+              <button
+                type="button"
+                onClick={handleConnect}
+                disabled={busy}
+                className="min-h-(--touch-min) text-sm font-medium text-muted-foreground underline underline-offset-4 disabled:opacity-50"
               >
-                {t(locale, "connect.storeAndroid")}
-              </a>
-              <a
-                href={APP_STORE}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-sm font-medium text-muted-foreground underline underline-offset-4"
-              >
-                {t(locale, "connect.storeIOS")}
-              </a>
-            </div>
+                {t(locale, "connect.newConfig")}
+              </button>
+            </>
+          ) : !hasStartedTicket ? (
+            <>
+              <Button size="action" disabled>
+                <Typography variant="label">{t(locale, "connect.connectCta")}</Typography>
+              </Button>
+              <Typography variant="caption" className="text-center text-muted-foreground">
+                {hasOpenTicket ? t(locale, "connect.noWindow") : t(locale, "connect.noTasks")}
+              </Typography>
+            </>
+          ) : (
+            <>
+              <Button size="action" onClick={handleConnect} disabled={busy}>
+                {busy && <Loader2 className="size-5 animate-spin" aria-hidden />}
+                <Typography variant="label">{t(locale, "connect.connectCta")}</Typography>
+              </Button>
+              {stopped && (
+                <Typography variant="caption" className="text-center text-muted-foreground">
+                  {t(locale, "assignments.sharingStopped")}
+                </Typography>
+              )}
+            </>
+          )}
+          <div className="flex items-center justify-center gap-4">
+            <a
+              href={PLAY_STORE}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-sm font-medium text-muted-foreground underline underline-offset-4"
+            >
+              {t(locale, "connect.storeAndroid")}
+            </a>
+            <a
+              href={APP_STORE}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-sm font-medium text-muted-foreground underline underline-offset-4"
+            >
+              {t(locale, "connect.storeIOS")}
+            </a>
           </div>
         </div>
-      )}
+      </div>
     </div>
   );
 }
