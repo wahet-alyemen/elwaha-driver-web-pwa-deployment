@@ -13,9 +13,12 @@ import { t, tErrorCode } from "@/i18n";
 export function PickupButton({
   assignmentId,
   locale,
+  ready,
 }: {
   assignmentId: string;
   locale: Locale;
+  /** Order reached READY_FOR_PICKUP — only then may the driver confirm. */
+  ready: boolean;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -32,6 +35,23 @@ export function PickupButton({
         setErrorCode("BACKEND_UNREACHABLE");
       }
     });
+  }
+
+  // Not ready yet: no action available — the button stays disabled and the
+  // hint explains why. Server 409s early taps anyway (old cached renders).
+  if (!ready) {
+    return (
+      <div className="flex flex-col gap-3">
+        <Button size="action" disabled>
+          <Typography variant="label">
+            {t(locale, "detail.confirmPickup")}
+          </Typography>
+        </Button>
+        <Typography variant="caption" className="text-center text-muted-foreground">
+          {t(locale, "detail.waitingPreparation")}
+        </Typography>
+      </div>
+    );
   }
 
   return (
