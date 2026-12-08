@@ -57,9 +57,16 @@ async function HomeContent() {
 
   const name =
     [session.firstName, session.lastName].filter(Boolean).join(" ") || t(locale, "app.name");
-  // On-trip first, then assigned — the job that needs the thumb is on top.
+  // On-trip first, then ready-for-pickup, then still-preparing — the job
+  // that needs the thumb is on top.
+  const isReady = (ticket: DriverTicket) =>
+    ticket.state === "Assigned" && ticket.order.status === "READY_FOR_PICKUP";
   const open = [...feed.open].sort((a, b) =>
-    a.state === b.state ? 0 : a.state === "Started" ? -1 : 1,
+    a.state === b.state
+      ? Number(isReady(b)) - Number(isReady(a))
+      : a.state === "Started"
+        ? -1
+        : 1,
   );
 
   // Decision 4: cheap last-known state from the poller cookie —
@@ -119,6 +126,8 @@ async function HomeContent() {
                 orderNumber: ticket.order.orderNumber,
                 addressLine: ticket.order.addressLine ?? "",
                 zoneName: branchName(ticket, locale),
+                orderStatus:
+                  ticket.state === "Assigned" ? ticket.order.status : null,
               }}
             />
           ))}

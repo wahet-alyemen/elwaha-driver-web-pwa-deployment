@@ -160,8 +160,10 @@ async function TaskContent({ params }: { params: Promise<{ id: string }> }) {
         )}
       </dl>
 
-      {/* State-based bar: Assigned → pickup only; Started → deliver + fail;
-          Closed → caption. Each state shows exactly the actions it allows. */}
+      {/* State-based bar: Assigned → pickup only (enabled when the kitchen
+          marked the order ready, disabled with a hint while preparing);
+          Started → deliver + fail; Closed → caption. Each state shows
+          exactly the actions it allows. */}
       {ticket.state === "Closed" ? (
         <Typography variant="caption" className="text-center">
           {t(locale, "status.closed")}
@@ -170,7 +172,18 @@ async function TaskContent({ params }: { params: Promise<{ id: string }> }) {
         <div className="fixed inset-x-0 bottom-0 z-10 border-t border-border bg-card">
           <div className="mx-auto flex w-full max-w-xl flex-col gap-3 p-4 pb-[calc(1rem+4.5rem)]">
             {ticket.state === "Assigned" && (
-              <PickupButton assignmentId={ticket.id} locale={locale} />
+              <>
+                {ticket.order.status === "READY_FOR_PICKUP" && (
+                  <Typography variant="caption" className="text-center font-semibold text-success">
+                    {t(locale, "detail.readyForPickup")}
+                  </Typography>
+                )}
+                <PickupButton
+                  assignmentId={ticket.id}
+                  locale={locale}
+                  ready={ticket.order.status === "READY_FOR_PICKUP"}
+                />
+              </>
             )}
             {ticket.state === "Started" && (
               <>

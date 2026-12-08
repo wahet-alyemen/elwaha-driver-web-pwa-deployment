@@ -23,11 +23,12 @@ const MUTE_KEY = "waha-driver-muted";
 
 // Single foreground notifier for the driver PWA. Owns the only notification
 // poll (10 s, visible tabs only): unread badge count + unacknowledged URGENT
-// ticket ids (open tickets with no pickup — pickup IS the ack). On change it
+// ticket ids (open tickets whose order is READY but not picked up — pickup
+// IS the ack; assigned-but-preparing tickets never nag). On change it
 // updates the pulse store (bells) and refreshes server data. Sound plays only
 // on increase, never on first load, throttled to 3 s; desktop alerts fire only
 // when the tab is hidden. A 60 s reminder (sound + vibrate + banner) repeats
-// while an URGENT stays unacknowledged and stops on pickup.
+// while a READY order stays unacknowledged and stops on pickup.
 export function Notifier({ locale }: { locale: Locale }) {
   const router = useRouter();
   const pathname = usePathname();

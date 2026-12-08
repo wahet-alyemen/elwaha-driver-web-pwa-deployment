@@ -12,6 +12,8 @@ export interface AssignmentSummary {
   orderNumber: string;
   addressLine: string;
   zoneName?: string | null;
+  /** Raw order status while Assigned (READY_FOR_PICKUP vs still cooking). */
+  orderStatus?: string | null;
 }
 
 // Whole card is one >= 48px target. On-trip cards get the 2px blue border
@@ -47,6 +49,21 @@ export function AssignmentCard({
         {assignment.zoneName && (
           <Typography variant="body-sm" className="ps-6 text-muted-foreground">
             {assignment.zoneName}
+          </Typography>
+        )}
+        {assignment.state === "assigned" && assignment.orderStatus != null && (
+          <Typography
+            variant="caption"
+            className={cn(
+              "ps-6 font-semibold",
+              assignment.orderStatus === "READY_FOR_PICKUP"
+                ? "text-success"
+                : "text-muted-foreground",
+            )}
+          >
+            {assignment.orderStatus === "READY_FOR_PICKUP"
+              ? t(locale, "assignments.ready")
+              : t(locale, "assignments.preparing")}
           </Typography>
         )}
       </CardContent>
