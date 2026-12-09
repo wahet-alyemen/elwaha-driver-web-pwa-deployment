@@ -100,6 +100,8 @@ export async function stopSharingAction(): Promise<ActionResult> {
 
 export interface ConnectResult extends ActionResult {
   configUrl?: string;
+  /** Raw OwnTracks JSON as text (for the .otrc file download fallback). */
+  configText?: string;
 }
 
 // D6: issues a fresh OwnTracks config link (bumps trackingTokenVersion).
@@ -108,7 +110,11 @@ export interface ConnectResult extends ActionResult {
 export async function connectAction(): Promise<ConnectResult> {
   try {
     const link = await withSessionRetry(() => issueLink());
-    return { ok: true, configUrl: link.configUrl };
+    return {
+      ok: true,
+      configUrl: link.configUrl,
+      configText: link.config ? JSON.stringify(link.config) : undefined,
+    };
   } catch (e) {
     return toResult(e, "NO_ACTIVE_WINDOW");
   }

@@ -44,6 +44,8 @@ export function failTicket(
 export interface TrackingLink {
   configUrl: string;
   expiresAt: string;
+  /** Raw OwnTracks JSON (backend returns it; used for the .otrc download). */
+  config?: Record<string, unknown>;
 }
 
 export interface ConnectionStatus {

@@ -41,11 +41,15 @@ const CONFIG_TTL_MS = 10 * 60_000;
 // in OwnTracks: sessionStorage restore puts the page back into "waiting"
 // instead of offering an active Connect whose tap would issue a fresh link
 // and invalidate the config the driver just imported (version bump).
-function loadSavedConfig(): { configUrl: string; at: number } | null {
+function loadSavedConfig(): { configUrl: string; configText?: string; at: number } | null {
   try {
     const raw = window.sessionStorage.getItem(CONFIG_KEY);
     if (!raw) return null;
-    const saved = JSON.parse(raw) as { configUrl?: string; at?: number };
+    const saved = JSON.parse(raw) as {
+      configUrl?: string;
+      configText?: string;
+      at?: number;
+    };
     if (
       typeof saved.configUrl !== "string" ||
       typeof saved.at !== "number" ||
@@ -53,17 +57,22 @@ function loadSavedConfig(): { configUrl: string; at: number } | null {
     ) {
       return null;
     }
-    return { configUrl: saved.configUrl, at: saved.at };
+    return {
+      configUrl: saved.configUrl,
+      configText:
+        typeof saved.configText === "string" ? saved.configText : undefined,
+      at: saved.at,
+    };
   } catch {
     return null;
   }
 }
 
-function saveConfig(configUrl: string): void {
+function saveConfig(configUrl: string, configText?: string): void {
   try {
     window.sessionStorage.setItem(
       CONFIG_KEY,
-      JSON.stringify({ configUrl, at: Date.now() }),
+      JSON.stringify({ configUrl, configText, at: Date.now() }),
     );
   } catch {
     // Storage unavailable — a recycle just falls back to a fresh Connect.
@@ -76,6 +85,36 @@ function clearConfig(): void {
   } catch {
     // Storage unavailable — nothing to clear.
   }
+}
+
+// Fire a deep link the way browsers trust: a real anchor click carries the
+// tap's user activation. On Android, wrap the custom scheme in an
+// intent:// URL — Chromium (Brave included) routes those to the OS handler
+// with a proper external-app dialog, while a raw `owntracks://` navigation
+// from a page is silently swallowed. iOS keeps the plain scheme.
+const OWNTRACKS_ANDROID_PACKAGE = "org.owntracks.android";
+
+function toIntentUrl(url: string): string {
+  const m = /^owntracks:\/\/([\s\S]*)$/.exec(url);
+  if (!m) return url;
+  return `intent://${m[1]}#Intent;scheme=owntracks;package=${OWNTRACKS_ANDROID_PACKAGE};end`;
+}
+
+function fireDeepLink(url: string, onMissed: () => void): void {
+  const isAndroid = /Android/i.test(navigator.userAgent);
+  const href = isAndroid ? toIntentUrl(url) : url;
+  const a = document.createElement("a");
+  a.href = href;
+  a.rel = "noopener";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  // Handoff check: if the page is still visible after the grace
+  // window, the deep link did not open the app — surface the install
+  // hint instead of leaving the driver with a silent nothing.
+  setTimeout(() => {
+    if (document.visibilityState === "visible") onMissed();
+  }, LINK_GRACE_MS);
 }
 
 const PLAY_STORE = "https://play.google.com/store/apps/details?id=org.owntracks.android";
@@ -112,8 +151,23 @@ export function TrackingPoller({
   const [configUrl, setConfigUrl] = useState<string | null>(() =>
     hasStartedTicket ? loadSavedConfig()?.configUrl ?? null : null,
   );
+  const [configText, setConfigText] = useState<string | null>(() =>
+    hasStartedTicket ? loadSavedConfig()?.configText ?? null : null,
+  );
   const [stopped, setStopped] = useState(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Refresh the feed when the driver comes back from OwnTracks: the open /
+  // started ticket list may have changed while the PWA was backgrounded,
+  // and a stale "no open tasks" is worse than a slow one.
+  useEffect(() => {
+    if (!hasStartedTicket && !hasOpenTicket) return;
+    const onVisible = () => {
+      if (document.visibilityState === "visible") router.refresh();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [hasStartedTicket, hasOpenTicket, router]);
 
   useEffect(() => {
     if (!hasStartedTicket || stopped) return;
@@ -162,19 +216,14 @@ export function TrackingPoller({
       const res = await connectAction();
       if (res.ok && res.configUrl) {
         setConfigUrl(res.configUrl);
-        saveConfig(res.configUrl);
+        setConfigText(res.configText ?? null);
+        saveConfig(res.configUrl, res.configText);
         setLinkMissed(false);
         setStopped(false);
         setWaitStart(Date.now());
         setWaitReason("fresh");
         setPhase("waiting");
-        window.location.href = res.configUrl;
-        // Handoff check: if the page is still visible after the grace
-        // window, the deep link did not open the app — surface the install
-        // hint instead of leaving the driver with a silent nothing.
-        setTimeout(() => {
-          if (document.visibilityState === "visible") setLinkMissed(true);
-        }, LINK_GRACE_MS);
+        fireDeepLink(res.configUrl, () => setLinkMissed(true));
       } else {
         setErrorCode(res.code);
       }
@@ -185,6 +234,33 @@ export function TrackingPoller({
     }
   }
 
+  async function handleReopen() {
+    // Retry WITHOUT punishing: re-fires the already-issued config — no
+    // backend call, no version bump, so a just-imported setup stays valid.
+    if (!configUrl) return;
+    setLinkMissed(false);
+    setWaitStart(Date.now());
+    setWaitReason("fresh");
+    if (phase !== "waiting") setPhase("waiting");
+    fireDeepLink(configUrl, () => setLinkMissed(true));
+  }
+
+  function handleDownloadFile() {
+    // Browser-proof fallback: a downloaded .otrc file opens OwnTracks
+    // through Android's file association, bypassing custom-scheme
+    // navigation entirely (some browsers swallow those silently).
+    if (!configText) return;
+    const blob = new Blob([configText], { type: "application/otrc" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "waha-tracking.otrc";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  }
+
   async function handleStop() {
     setBusy(true);
     setErrorCode(undefined);
@@ -192,6 +268,7 @@ export function TrackingPoller({
       const res = await stopSharingAction();
       if (res.ok) {
         setConfigUrl(null);
+        setConfigText(null);
         clearConfig();
         // Park the poller: the server flag already quieted the phone, and
         // resuming happens through Connect (re-issue clears the flag).
@@ -258,6 +335,9 @@ export function TrackingPoller({
                       ? t(locale, "connect.noWindow")
                       : t(locale, "connect.soon")}
           </Typography>
+          {phase === "waiting" && (
+            <Typography variant="caption">{t(locale, "connect.approveHint")}</Typography>
+          )}
           {phase !== "idle" && (
             <Typography variant="caption">{t(locale, "connect.checking")}</Typography>
           )}
@@ -298,12 +378,30 @@ export function TrackingPoller({
               </Button>
               <button
                 type="button"
+                onClick={handleReopen}
+                disabled={busy}
+                className="min-h-(--touch-min) text-sm font-medium text-muted-foreground underline underline-offset-4 disabled:opacity-50"
+              >
+                {t(locale, "connect.reopenOwnTracks")}
+              </button>
+              <button
+                type="button"
                 onClick={handleConnect}
                 disabled={busy}
                 className="min-h-(--touch-min) text-sm font-medium text-muted-foreground underline underline-offset-4 disabled:opacity-50"
               >
                 {t(locale, "connect.newConfig")}
               </button>
+              {configText && (
+                <button
+                  type="button"
+                  onClick={handleDownloadFile}
+                  disabled={busy}
+                  className="min-h-(--touch-min) text-sm font-medium text-muted-foreground underline underline-offset-4 disabled:opacity-50"
+                >
+                  {t(locale, "connect.downloadConfig")}
+                </button>
+              )}
             </>
           ) : !hasStartedTicket ? (
             <>
