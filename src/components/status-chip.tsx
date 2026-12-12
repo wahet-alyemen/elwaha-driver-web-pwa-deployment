@@ -17,11 +17,16 @@ export function AssignmentStateChip({ state, locale }: { state: AssignmentState;
   return <Badge variant={variant}>{label}</Badge>;
 }
 
-export function TrackStateChip({ state }: { state: TrackState }) {
+export function TrackStateChip({ state, locale }: { state: TrackState; locale: Locale }) {
   const map = {
     LIVE: "success",
     STALE: "warning",
     LOST: "lost",
   } as const;
-  return <Badge variant={map[state]}>{state}</Badge>;
+  const labels = {
+    LIVE: t(locale, "assignments.trackLive"),
+    STALE: t(locale, "assignments.trackStale"),
+    LOST: t(locale, "assignments.trackLost"),
+  } as const;
+  return <Badge variant={map[state]}>{labels[state]}</Badge>;
 }

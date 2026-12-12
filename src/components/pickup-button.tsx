@@ -62,7 +62,7 @@ export function PickupButton({
           variant={errorCode === "BACKEND_UNREACHABLE" ? "warning" : "destructive"}
         />
       )}
-      <Button size="action" onClick={handleClick} disabled={pending}>
+      <Button size="action" variant="success" onClick={handleClick} disabled={pending}>
         {pending && <Loader2 className="size-5 animate-spin" aria-hidden />}
         <Typography variant="label">
           {t(locale, "detail.confirmPickup")}

@@ -32,6 +32,9 @@ export interface DriverTicket {
   endedAt: string | null;
   endReason: string | null;
   note: string | null;
+  /** Delivery-only: why the order failed (CUSTOMER_ABSENT, WRONG_ADDRESS, …). */
+  failureReason?: string | null;
+  failureNote?: string | null;
   state: TicketState;
   order: DriverOrderSummary;
 }

@@ -82,7 +82,9 @@ async function HomeContent() {
       <header className="flex items-center justify-between gap-3">
         <div>
           <Typography variant="h2">{t(locale, "assignments.title")}</Typography>
-          <Typography variant="caption">{name}</Typography>
+          <Typography variant="caption">
+          {t(locale, "assignments.hello")} {name}
+        </Typography>
         </div>
         <div className="flex items-center gap-1">
           <RefreshButton locale={locale} />
@@ -102,7 +104,7 @@ async function HomeContent() {
         className="flex min-h-(--touch-action) items-center justify-between gap-3 rounded-xl border border-border bg-card px-4"
       >
         <Typography variant="label">{t(locale, "assignments.trackingRow")}</Typography>
-        <TrackStateChip state={rowState} />
+        <TrackStateChip state={rowState} locale={locale} />
       </Link>
 
       {open.length === 0 ? (
@@ -111,15 +113,19 @@ async function HomeContent() {
         </Typography>
       ) : (
         <div className="flex flex-col gap-3">
-          <Typography variant="caption">
-            {t(locale, "assignments.title")} · {open.length}
-          </Typography>
+          <div className="flex items-center justify-between">
+            <Typography variant="label" className="text-foreground">
+              {t(locale, "assignments.awaiting")}
+            </Typography>
+            <Typography variant="caption">
+              {t(locale, "assignments.sortHint")}
+            </Typography>
+          </div>
           {open.map((ticket) => (
             <AssignmentCard
               key={ticket.id}
               href={`/tasks/${ticket.id}`}
               locale={locale}
-              highlight={ticket.state === "Started"}
               assignment={{
                 id: ticket.id,
                 state: chipState(ticket.state),

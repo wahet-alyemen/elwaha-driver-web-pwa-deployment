@@ -40,6 +40,15 @@
     "connect": "شغّل تتبع مكانك",
     "refresh": "تحديث",
     "trackingRow": "مشاركة مكانك",
+    "hello": "أهلاً،",
+    "awaiting": "مستنية منك",
+    "sortHint": "مرتبة: اللي معاك الأول",
+    "cueStarted": "معاك دلوقتي — سلّم واكّد التوصيل",
+    "cueReady": "جاهز — أكّد الاستلام من الزر تحت",
+    "cuePreparing": "الاستلام يتفعّل لما المطبخ يجهّز",
+    "trackLive": "شغال",
+    "trackStale": "ضعيف",
+    "trackLost": "مفقود",
     "installHint": "نزّل التطبيق عشان تفتح أسرع",
     "installHow": "إزاي؟"
   },
@@ -52,7 +61,14 @@
     "title": "الطلبات الماضية",
     "empty": "لا توجد طلبات مقفولة لسه",
     "delivered": "اتسلم",
-    "failed": "ماتسلمش"
+    "failed": "ماتسلمش",
+    "subtitle": "آخر ٢٠ طلب مقفول",
+    "sumDelivered": "اتسلّمت",
+    "sumFailed": "ماتسلمتش",
+    "today": "النهارده",
+    "yesterday": "امبارح",
+    "older": "أقدم",
+    "ordersCount": "طلبات"
   },
   "notifications": {
     "title": "الإشعارات",
@@ -73,7 +89,12 @@
     "newBody": "عندك إشعارات جديدة",
     "reminderTitle": "في توصيل مستنيك",
     "reminderBody": "عندك توصيل لسه ما أكدتوش — افتح مهامك",
-    "openTask": "فتح المهمة"
+    "openTask": "فتح المهمة",
+    "pushBody": "هتوصلك المهام الجديدة فورًا حتى لو التطبيق مقفول",
+    "groupNew": "الجديدة",
+    "groupEarlier": "الأقدم",
+    "pushOffTitle": "الإشعارات مقفولة على الموبايل ده",
+    "pushBlockedTitle": "الإشعارات محظورة"
   },
   "status": {
     "assigned": "مُسندة",
@@ -100,7 +121,17 @@
     "openInMaps": "فتح في الخرائط",
     "locating": "جارٍ تحديد الموقع…",
     "locationAttached": "تم إرفاق مكانك",
-    "locationUnavailable": "لم نعرف مكانك — سيُرسل بدونه"
+    "locationUnavailable": "لم نعرف مكانك — سيُرسل بدونه",
+    "addressDeliver": "العنوان — تسليم",
+    "addressNotesLabel": "ملاحظة العنوان",
+    "cashSuffix": "كاش عند التسليم",
+    "readyLine": "المطعم قال إن الطلب جاهز",
+    "whyLabel": "السبب",
+    "yourNoteLabel": "ملاحظتك",
+    "closedAt": "اتقفل",
+    "noAction": "المهمة مقفولة — مش محتاجة أي إجراء",
+    "deliveredLine": "الطلب اتسلم",
+    "failedLine": "الطلب ماتسلمش"
   },
   "connect": {
     "title": "تتبع مكانك",

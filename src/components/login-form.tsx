@@ -20,11 +20,9 @@ export function LoginForm({ locale }: { locale: Locale }) {
   const [state, formAction, pending] = useActionState(login, initialState);
   const [showPassword, setShowPassword] = useState(false);
 
-  const errorMessage = !state.ok
-    ? tErrorCode(locale, state.code) === t(locale, "errors.UNKNOWN") && state.message
-      ? state.message
-      : tErrorCode(locale, state.code)
-    : null;
+  // Never leak raw backend English: unknown codes still resolve to a
+  // localized message via tErrorCode (falls back to errors.UNKNOWN).
+  const errorMessage = !state.ok ? tErrorCode(locale, state.code) : null;
 
   return (
     <div className="flex min-h-[70vh] flex-col justify-end gap-4">

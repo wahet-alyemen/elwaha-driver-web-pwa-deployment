@@ -1,8 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { BellRing, BellOff, Loader2 } from "lucide-react";
+import { BellRing, BellOff, CheckCircle2, Loader2, Smartphone } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Typography } from "@/components/ui/typography";
+import { cn } from "@/lib/utils";
 import type { Locale } from "@/i18n";
 import { t } from "@/i18n";
 import {
@@ -120,47 +122,71 @@ export function SubscribeButton({ locale }: { locale: Locale }) {
   }, []);
 
   if (status === "checking") return null;
-  if (status === "install-first") {
-    return (
-      <p className="text-center text-sm text-muted-foreground">
-        {t(locale, "notifications.installFirst")}
-      </p>
-    );
-  }
-  if (status === "unsupported" || status === "denied") {
-    return (
-      <div className="flex items-center justify-center gap-2 text-sm text-muted-foreground">
-        <BellOff className="size-4" aria-hidden />
-        <span>
-          {t(
-            locale,
-            status === "denied"
-              ? "notifications.denied"
-              : "notifications.unsupported",
-          )}
-        </span>
+  // Push-status card: the opt-in state is a first-class citizen, not a
+  // bare button. Icon tile carries the state (icon+color), the body says
+  // what the driver gains, and the CTA lives inside the card.
+  const card = (tone: "ok" | "info" | "bad" | "lost", icon: React.ReactNode, title: string, body?: string, action?: React.ReactNode) => (
+    <section
+      className={cn(
+        "flex items-center gap-3 rounded-xl border-2 p-3.5",
+        tone === "ok" && "border-success bg-success/10",
+        tone === "info" && "border-info bg-info/10",
+        tone === "bad" && "border-destructive bg-destructive/10",
+        tone === "lost" && "border-border bg-card",
+      )}
+    >
+      <span
+        className={cn(
+          "flex size-10.5 shrink-0 items-center justify-center rounded-xl",
+          tone === "ok" && "bg-success text-success-foreground",
+          tone === "info" && "bg-info text-info-foreground",
+          tone === "bad" && "bg-destructive text-destructive-foreground",
+          tone === "lost" && "bg-muted text-muted-foreground",
+        )}
+      >
+        {icon}
+      </span>
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <Typography variant="body-sm" className={cn("font-bold", tone === "ok" && "text-success")}>
+          {title}
+        </Typography>
+        {body && (
+          <Typography variant="caption" className="text-muted-foreground" dir="auto">
+            {body}
+          </Typography>
+        )}
       </div>
-    );
+      {action}
+    </section>
+  );
+  if (status === "install-first") {
+    return card("lost", <Smartphone className="size-5" aria-hidden />, t(locale, "notifications.installFirst"));
+  }
+  if (status === "unsupported") {
+    return card("lost", <BellOff className="size-5" aria-hidden />, t(locale, "notifications.unsupported"));
+  }
+  if (status === "denied") {
+    return card("bad", <BellOff className="size-5" aria-hidden />, t(locale, "notifications.pushBlockedTitle"), t(locale, "notifications.denied"));
+  }
+  if (status === "error") {
+    return card("bad", <BellOff className="size-5" aria-hidden />, t(locale, "notifications.subscribeFailed"));
   }
   if (status === "subscribed") {
-    return (
-      <div className="flex items-center justify-center gap-2 text-sm text-muted-foreground">
-        <BellRing className="size-4" aria-hidden />
-        <span>{t(locale, "notifications.subscribed")}</span>
-      </div>
-    );
+    return card("ok", <CheckCircle2 className="size-5" aria-hidden />, t(locale, "notifications.subscribed"), t(locale, "notifications.pushBody"));
   }
-  return (
+  return card(
+    "info",
+    <BellRing className="size-5" aria-hidden />,
+    t(locale, "notifications.pushOffTitle"),
+    t(locale, "notifications.pushBody"),
     <Button
+      size="sm"
       onClick={() => void subscribe()}
       disabled={status === "busy"}
-      className="w-full"
+      className="shrink-0"
     >
       {status === "busy" && <Loader2 className="size-4 animate-spin" aria-hidden />}
-      {t(
-        locale,
-        status === "error" ? "notifications.subscribeFailed" : "notifications.subscribe",
-      )}
-    </Button>
+      {t(locale, "notifications.subscribe")}
+    </Button>,
   );
 }
