@@ -82,7 +82,6 @@
   },
   "detail": {
     "orderNumber": "Order",
-    "address": "Address",
     "customerNote": "Customer note",
     "address": "Address",
     "zone": "Zone",
