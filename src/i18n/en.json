@@ -89,7 +89,12 @@
     "newBody": "You have new alerts",
     "reminderTitle": "Delivery waiting",
     "reminderBody": "You have an unacknowledged delivery — open your tasks",
-    "openTask": "Open task"
+    "openTask": "Open task",
+    "pushBody": "New tasks reach you instantly, even when the app is closed",
+    "groupNew": "New",
+    "groupEarlier": "Earlier",
+    "pushOffTitle": "Push alerts are off on this device",
+    "pushBlockedTitle": "Push alerts are blocked"
   },
   "status": {
     "assigned": "Assigned",

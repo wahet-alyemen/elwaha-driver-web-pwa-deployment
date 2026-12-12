@@ -89,7 +89,12 @@
     "newBody": "عندك إشعارات جديدة",
     "reminderTitle": "في توصيل مستنيك",
     "reminderBody": "عندك توصيل لسه ما أكدتوش — افتح مهامك",
-    "openTask": "فتح المهمة"
+    "openTask": "فتح المهمة",
+    "pushBody": "هتوصلك المهام الجديدة فورًا حتى لو التطبيق مقفول",
+    "groupNew": "الجديدة",
+    "groupEarlier": "الأقدم",
+    "pushOffTitle": "الإشعارات مقفولة على الموبايل ده",
+    "pushBlockedTitle": "الإشعارات محظورة"
   },
   "status": {
     "assigned": "مُسندة",
