@@ -1,7 +1,8 @@
-import { MapPin } from "lucide-react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Card } from "@/components/ui/card";
 import { Typography } from "@/components/ui/typography";
-import { AssignmentStateChip, type AssignmentState } from "@/components/status-chip";
+import type { AssignmentState } from "@/components/status-chip";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { Locale } from "@/i18n";
 import { t } from "@/i18n";
@@ -16,68 +17,76 @@ export interface AssignmentSummary {
   orderStatus?: string | null;
 }
 
-// Whole card is one >= 48px target. On-trip cards get the 2px blue border
-// so the active job stands out in the list.
+// Card reads in the driver's decision order: which job, then what do I do
+// now (cue pill in the state color), then where (address is the hero line).
+// The 2px border carries the same state color, so the list scans by border.
 export function AssignmentCard({
   assignment,
   locale,
   href,
-  highlight = false,
 }: {
   assignment: AssignmentSummary;
   locale: Locale;
   href?: string;
-  highlight?: boolean;
 }) {
+  const started = assignment.state === "started";
+  const ready =
+    assignment.state === "assigned" && assignment.orderStatus === "READY_FOR_PICKUP";
+  const chip = started
+    ? { variant: "info" as const, label: t(locale, "status.started") }
+    : ready
+      ? { variant: "success" as const, label: t(locale, "assignments.ready") }
+      : { variant: "warning" as const, label: t(locale, "assignments.preparing") };
+  const cue = started
+    ? "assignments.cueStarted"
+    : ready
+      ? "assignments.cueReady"
+      : "assignments.cuePreparing";
+  const cueClasses = started
+    ? "border-info bg-background text-info"
+    : ready
+      ? "border-success bg-background text-success"
+      : "border-warning bg-warning/15 text-warning-foreground";
+  // The list only ever shows open jobs: started / ready / preparing.
+  const frame = started
+    ? "border-2 border-info"
+    : ready
+      ? "border-2 border-success"
+      : "border-2 border-warning";
+  const Chevron = locale === "ar" ? ChevronLeft : ChevronRight;
+
   const inner = (
     <>
-      <CardHeader>
-        <div className="flex items-center justify-between gap-3">
-          <CardTitle>
-            {t(locale, "assignments.order")} #{assignment.orderNumber}
-          </CardTitle>
-          <AssignmentStateChip state={assignment.state} locale={locale} />
-        </div>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-1">
-        <span className="flex items-start gap-2">
-          <MapPin className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
-          <Typography variant="body" className="font-semibold">
-            {assignment.addressLine}
-          </Typography>
-        </span>
-        {assignment.zoneName && (
-          <Typography variant="body-sm" className="ps-6 text-muted-foreground">
-            {assignment.zoneName}
-          </Typography>
+      <div className="flex items-center justify-between gap-2">
+        <Typography variant="body-sm" className="font-bold" dir="ltr">
+          #{assignment.orderNumber}
+        </Typography>
+        <Badge variant={chip.variant}>{chip.label}</Badge>
+      </div>
+      <span
+        className={cn(
+          "inline-flex w-fit items-center rounded-full border px-3 py-1 text-[0.8125rem] leading-tight font-bold",
+          cueClasses,
         )}
-        {assignment.state === "assigned" && assignment.orderStatus != null && (
-          <Typography
-            variant="caption"
-            className={cn(
-              "ps-6 font-semibold",
-              assignment.orderStatus === "READY_FOR_PICKUP"
-                ? "text-success"
-                : "text-muted-foreground",
-            )}
-          >
-            {assignment.orderStatus === "READY_FOR_PICKUP"
-              ? t(locale, "assignments.ready")
-              : t(locale, "assignments.preparing")}
-          </Typography>
-        )}
-      </CardContent>
+      >
+        {t(locale, cue)}
+      </span>
+      <Typography variant="h3" className="text-xl font-extrabold" dir="auto">
+        {assignment.addressLine || "—"}
+      </Typography>
+      <div className="flex items-center justify-between gap-2 text-sm text-muted-foreground">
+        <Typography variant="body-sm" className="text-muted-foreground">
+          {assignment.zoneName}
+        </Typography>
+        <Chevron className="size-4 shrink-0" aria-hidden />
+      </div>
     </>
   );
-  const frame = highlight ? "border-2 border-info" : undefined;
   if (!href)
-    return <Card className={frame}>{inner}</Card>;
+    return <Card className={cn("p-0", frame)}>{inner}</Card>;
   return (
     <Card className={cn("p-0", frame)}>
-      <a
-        href={href}
-        className="flex min-h-(--touch-action) flex-col justify-center gap-4 p-4"
-      >
+      <a href={href} className="flex min-h-(--touch-action) flex-col gap-2.5 p-4">
         {inner}
       </a>
     </Card>

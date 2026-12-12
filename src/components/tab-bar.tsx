@@ -35,12 +35,15 @@ export function TabBar({ locale }: { locale: Locale }) {
               href={href}
               aria-current={active ? "page" : undefined}
               className={cn(
-                "flex min-h-(--touch-action) flex-col items-center justify-center gap-1",
-                active ? "text-foreground" : "text-muted-foreground",
+                "m-1.5 flex min-h-(--touch-min) flex-col items-center justify-center gap-0.5 rounded-xl",
+                active ? "bg-muted text-foreground" : "text-muted-foreground",
               )}
             >
               <Icon className="size-5" aria-hidden />
-              <Typography variant="caption" className={active ? "text-foreground" : undefined}>
+              <Typography
+                variant="caption"
+                className={active ? "font-bold text-foreground" : undefined}
+              >
                 {t(locale, `tabs.${key}`)}
               </Typography>
             </Link>

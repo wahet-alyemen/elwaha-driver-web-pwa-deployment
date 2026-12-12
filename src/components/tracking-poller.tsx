@@ -288,11 +288,11 @@ export function TrackingPoller({
   // Waiting message from the heartbeat state set by the poll loop.
   const badge =
     phase === "live" ? (
-      <TrackStateChip state="LIVE" />
+      <TrackStateChip state="LIVE" locale={locale} />
     ) : phase === "failed" ? (
-      <TrackStateChip state="LOST" />
+      <TrackStateChip state="LOST" locale={locale} />
     ) : phase === "waiting" ? (
-      <TrackStateChip state="STALE" />
+      <TrackStateChip state="STALE" locale={locale} />
     ) : (
       <Badge variant="secondary">OFF</Badge>
     );
