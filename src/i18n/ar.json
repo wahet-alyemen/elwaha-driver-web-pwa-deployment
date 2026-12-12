@@ -61,7 +61,14 @@
     "title": "الطلبات الماضية",
     "empty": "لا توجد طلبات مقفولة لسه",
     "delivered": "اتسلم",
-    "failed": "ماتسلمش"
+    "failed": "ماتسلمش",
+    "subtitle": "آخر ٢٠ طلب مقفول",
+    "sumDelivered": "اتسلّمت",
+    "sumFailed": "ماتسلمتش",
+    "today": "النهارده",
+    "yesterday": "امبارح",
+    "older": "أقدم",
+    "ordersCount": "طلبات"
   },
   "notifications": {
     "title": "الإشعارات",

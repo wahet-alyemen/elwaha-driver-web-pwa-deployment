@@ -61,7 +61,14 @@
     "title": "Recently closed orders",
     "empty": "No closed orders yet",
     "delivered": "Delivered",
-    "failed": "Not delivered"
+    "failed": "Not delivered",
+    "subtitle": "Last 20 closed orders",
+    "sumDelivered": "Delivered",
+    "sumFailed": "Not delivered",
+    "today": "Today",
+    "yesterday": "Yesterday",
+    "older": "Older",
+    "ordersCount": "orders"
   },
   "notifications": {
     "title": "Notifications",
