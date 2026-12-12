@@ -109,7 +109,17 @@
     "openInMaps": "Open in Maps",
     "locating": "Locating…",
     "locationAttached": "Location attached",
-    "locationUnavailable": "No location fix — will send without it"
+    "locationUnavailable": "No location fix — will send without it",
+    "addressDeliver": "Address for drop-off",
+    "addressNotesLabel": "Address note",
+    "cashSuffix": "cash on delivery",
+    "readyLine": "The kitchen marked the order ready",
+    "whyLabel": "Reason",
+    "yourNoteLabel": "Your note",
+    "closedAt": "Closed",
+    "noAction": "Task is closed, nothing to do here",
+    "deliveredLine": "The order was delivered",
+    "failedLine": "The order was not delivered"
   },
   "connect": {
     "title": "Delivery tracking",

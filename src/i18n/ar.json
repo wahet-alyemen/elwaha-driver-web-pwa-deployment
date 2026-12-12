@@ -109,7 +109,17 @@
     "openInMaps": "فتح في الخرائط",
     "locating": "جارٍ تحديد الموقع…",
     "locationAttached": "تم إرفاق مكانك",
-    "locationUnavailable": "لم نعرف مكانك — سيُرسل بدونه"
+    "locationUnavailable": "لم نعرف مكانك — سيُرسل بدونه",
+    "addressDeliver": "العنوان — تسليم",
+    "addressNotesLabel": "ملاحظة العنوان",
+    "cashSuffix": "كاش عند التسليم",
+    "readyLine": "المطعم قال إن الطلب جاهز",
+    "whyLabel": "السبب",
+    "yourNoteLabel": "ملاحظتك",
+    "closedAt": "اتقفل",
+    "noAction": "المهمة مقفولة — مش محتاجة أي إجراء",
+    "deliveredLine": "الطلب اتسلم",
+    "failedLine": "الطلب ماتسلمش"
   },
   "connect": {
     "title": "تتبع مكانك",

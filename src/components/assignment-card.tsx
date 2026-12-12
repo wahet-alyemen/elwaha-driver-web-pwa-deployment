@@ -37,6 +37,7 @@ export function AssignmentCard({
     : ready
       ? { variant: "success" as const, label: t(locale, "assignments.ready") }
       : { variant: "warning" as const, label: t(locale, "assignments.preparing") };
+  const chipCls = "h-7 gap-1.5 px-3 text-[13px] font-bold";
   const cue = started
     ? "assignments.cueStarted"
     : ready
@@ -61,7 +62,7 @@ export function AssignmentCard({
         <Typography variant="body-sm" className="font-bold" dir="ltr">
           #{assignment.orderNumber}
         </Typography>
-        <Badge variant={chip.variant}>{chip.label}</Badge>
+        <Badge variant={chip.variant} className={chipCls}>{chip.label}</Badge>
       </div>
       <span
         className={cn(
