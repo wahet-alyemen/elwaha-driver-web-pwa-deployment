@@ -1,6 +1,7 @@
 // Server-side driver API calls (D1/D2/D4/D5/D8). Runs in RSCs and
 // server actions only — tokens stay in httpOnly cookies.
 import { authFetch, authFetchJson } from "@/lib/api/api-client";
+import type { ClientHints } from "./client-hints";
 import type { DriverFeed, ProofInput } from "./types";
 
 export function listMine(): Promise<DriverFeed> {
@@ -41,11 +42,25 @@ export function failTicket(
   });
 }
 
-export interface TrackingLink {
-  configUrl: string;
+/**
+ * Generic D6 payload (Flow B): the server resolves the provider toolbox and
+ * tells the client WHAT to open/install/show. The PWA renders these fields
+ * blindly — it never branches on `provider`.
+ */
+export interface LinkPayload {
+  provider: string;
+  primaryAction: { type: "deeplink" | "native" | "none"; url?: string };
+  storeLinks: { android?: string; ios?: string };
+  /** i18n keys rendered by the guide (e.g. `connect.provider.owntracks.*`). */
+  steps: string[];
   expiresAt: string;
-  /** Raw OwnTracks JSON (backend returns it; used for the .otrc download). */
-  config?: Record<string, unknown>;
+}
+
+/** Guide payload without issuing: same rendering inputs, no token/bump. */
+export interface SetupPayload {
+  provider: string;
+  storeLinks: { android?: string; ios?: string };
+  steps: string[];
 }
 
 export interface ConnectionStatus {
@@ -59,10 +74,19 @@ export interface ConnectionStatus {
 }
 
 // D6: 409 NO_ACTIVE_WINDOW when no started ticket — caller decides.
-export function issueLink(): Promise<TrackingLink> {
-  return authFetchJson<TrackingLink>("/delivery/tracking/link", {
+// Hints are optional device facts; missing hint resolves server-side to the
+// env default provider. Disallowed hint → 400 PROVIDER_NOT_ALLOWED.
+export function issueLink(hints?: ClientHints): Promise<LinkPayload> {
+  return authFetchJson<LinkPayload>("/delivery/tracking/link", {
     method: "POST",
+    body: JSON.stringify(hints ?? {}),
   });
+}
+
+// Guide payload (no token minted, no version bumped).
+export function getSetup(provider?: string): Promise<SetupPayload> {
+  const qs = provider ? `?provider=${encodeURIComponent(provider)}` : "";
+  return authFetchJson<SetupPayload>(`/delivery/tracking/setup${qs}`);
 }
 
 // D7 (nested): liveness of the driver's own link. Baseline lives on the

@@ -7,8 +7,9 @@ import { withSessionRetry } from "@/lib/auth/refresh";
 import type { SessionUser } from "@/lib/auth/session";
 import type { ActionResult } from "@/lib/auth/actions";
 import { deliverTicket, failTicket, pickupTicket, stopSharing } from "./service";
-import { connectionStatus, issueLink } from "./service";
-import type { ConnectionStatus } from "./service";
+import { connectionStatus, getSetup, issueLink } from "./service";
+import type { ConnectionStatus, LinkPayload, SetupPayload } from "./service";
+import type { ClientHints } from "./client-hints";
 import type { ProofInput } from "./types";
 
 function toResult(e: unknown, fallbackCode: string): ActionResult {
@@ -99,24 +100,33 @@ export async function stopSharingAction(): Promise<ActionResult> {
 // ── Tracking connect (D6/D7, Chunk 3) ────────────────────────────
 
 export interface ConnectResult extends ActionResult {
-  configUrl?: string;
-  /** Raw OwnTracks JSON as text (for the .otrc file download fallback). */
-  configText?: string;
+  /** Generic provider payload — render primaryAction/storeLinks/steps. */
+  payload?: LinkPayload;
 }
 
-// D6: issues a fresh OwnTracks config link (bumps trackingTokenVersion).
+// D6: issues a fresh provider config link (bumps trackingTokenVersion).
 // 409 NO_ACTIVE_WINDOW surfaces as { ok:false } — callers render the button
 // disabled when no Started ticket exists, so this is a race guard only.
-export async function connectAction(): Promise<ConnectResult> {
+export async function connectAction(
+  hints?: ClientHints,
+): Promise<ConnectResult> {
   try {
-    const link = await withSessionRetry(() => issueLink());
-    return {
-      ok: true,
-      configUrl: link.configUrl,
-      configText: link.config ? JSON.stringify(link.config) : undefined,
-    };
+    const payload = await withSessionRetry(() => issueLink(hints));
+    return { ok: true, payload };
   } catch (e) {
     return toResult(e, "NO_ACTIVE_WINDOW");
+  }
+}
+
+// Guide payload for the tracking page (no token minted, no bump). Never
+// throws: backend outages fall back to no provider steps (static guide).
+export async function getSetupAction(
+  provider?: string,
+): Promise<SetupPayload | null> {
+  try {
+    return await withSessionRetry(() => getSetup(provider));
+  } catch {
+    return null;
   }
 }
 

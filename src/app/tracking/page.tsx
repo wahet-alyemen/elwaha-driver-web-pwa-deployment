@@ -8,7 +8,7 @@ import { RefreshButton } from "@/components/refresh-button";
 import { TrackingPoller } from "@/components/tracking-poller";
 import { getLocale } from "@/lib/auth/actions";
 import { getSessionUser } from "@/lib/auth/session";
-import { listMine } from "@/lib/delivery/service";
+import { getSetup, listMine } from "@/lib/delivery/service";
 import { ApiError } from "@/lib/api/errors";
 import { t } from "@/i18n";
 
@@ -41,6 +41,21 @@ async function TrackingContent() {
   const hasStartedTicket = feed.open.some((x) => x.state === "Started");
   const hasOpenTicket = feed.open.length > 0;
 
+  // Provider guide payload (Flow B Phase 2): steps + store links resolved
+  // server-side by env default — no token issued, no version bumped. Null
+  // on backend outage: poller hides store links, static guide steps remain.
+  const setup = await getSetup().catch(() => null);
+  const guideSteps =
+    setup && setup.steps.length > 0
+      ? setup.steps.map((key) => t(locale, key))
+      : [
+          t(locale, "connect.guideStep1"),
+          t(locale, "connect.guideStep2"),
+          t(locale, "connect.guideStep3"),
+          t(locale, "connect.guideStep4"),
+          t(locale, "connect.guideStep5"),
+        ];
+
   return (
     <div className="flex flex-col gap-4">
       <header className="flex items-center justify-between gap-3">
@@ -56,6 +71,7 @@ async function TrackingContent() {
         locale={locale}
         hasStartedTicket={hasStartedTicket}
         hasOpenTicket={hasOpenTicket}
+        setup={setup}
       />
 
       <details className="rounded-xl border border-border bg-card p-4" open={!hasStartedTicket}>
@@ -63,13 +79,7 @@ async function TrackingContent() {
           <Typography variant="label">{t(locale, "connect.guideTitle")}</Typography>
         </summary>
         <ol className="mt-3 flex flex-col gap-2">
-          {[
-            t(locale, "connect.guideStep1"),
-            t(locale, "connect.guideStep2"),
-            t(locale, "connect.guideStep3"),
-            t(locale, "connect.guideStep4"),
-            t(locale, "connect.guideStep5"),
-          ].map((step, i) => (
+          {guideSteps.map((step, i) => (
             <li key={i} className="flex items-start gap-3">
               <span
                 aria-hidden

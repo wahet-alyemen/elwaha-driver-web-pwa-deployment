@@ -15,6 +15,8 @@ import {
   setTrackState,
   stopSharingAction,
 } from "@/lib/delivery/actions";
+import { getClientHints } from "@/lib/delivery/client-hints";
+import type { LinkPayload, SetupPayload } from "@/lib/delivery/service";
 import type { Locale } from "@/i18n";
 import { t, tErrorCode } from "@/i18n";
 
@@ -34,54 +36,56 @@ const FAST_MS = 15_000; // 15s × 2min, then 60s backoff (decision 3, bounded)
 const FAST_WINDOW_MS = 2 * 60_000;
 const SILENT_AFTER_MS = 12_000;
 const LINK_GRACE_MS = 1500; // deep-link handoff check
-const CONFIG_KEY = "waha-driver-track-config";
+const LINK_KEY_PREFIX = "waha-driver-track-link";
 const CONFIG_TTL_MS = 10 * 60_000;
 
-// The issued config survives Android recycling the PWA while the driver is
-// in OwnTracks: sessionStorage restore puts the page back into "waiting"
-// instead of offering an active Connect whose tap would issue a fresh link
-// and invalidate the config the driver just imported (version bump).
-function loadSavedConfig(): { configUrl: string; configText?: string; at: number } | null {
+function isLinkPayload(v: unknown): v is LinkPayload {
+  if (!v || typeof v !== "object") return false;
+  const p = v as LinkPayload;
+  return (
+    typeof p.provider === "string" &&
+    !!p.primaryAction &&
+    typeof p.primaryAction.type === "string"
+  );
+}
+
+// The issued payload survives Android recycling the PWA while the driver is
+// in the tracking app: sessionStorage restore puts the page back into
+// "waiting" instead of offering an active Connect whose tap would issue a
+// fresh link and invalidate the config the driver just imported (version
+// bump). Key includes the provider so configs never clobber each other.
+function loadSavedPayload(provider: string): LinkPayload | null {
   try {
-    const raw = window.sessionStorage.getItem(CONFIG_KEY);
+    const raw = window.sessionStorage.getItem(`${LINK_KEY_PREFIX}:${provider}`);
     if (!raw) return null;
-    const saved = JSON.parse(raw) as {
-      configUrl?: string;
-      configText?: string;
-      at?: number;
-    };
+    const saved = JSON.parse(raw) as { payload?: unknown; at?: number };
     if (
-      typeof saved.configUrl !== "string" ||
+      !isLinkPayload(saved.payload) ||
       typeof saved.at !== "number" ||
       Date.now() - saved.at > CONFIG_TTL_MS
     ) {
       return null;
     }
-    return {
-      configUrl: saved.configUrl,
-      configText:
-        typeof saved.configText === "string" ? saved.configText : undefined,
-      at: saved.at,
-    };
+    return saved.payload;
   } catch {
     return null;
   }
 }
 
-function saveConfig(configUrl: string, configText?: string): void {
+function savePayload(payload: LinkPayload): void {
   try {
     window.sessionStorage.setItem(
-      CONFIG_KEY,
-      JSON.stringify({ configUrl, configText, at: Date.now() }),
+      `${LINK_KEY_PREFIX}:${payload.provider}`,
+      JSON.stringify({ payload, at: Date.now() }),
     );
   } catch {
     // Storage unavailable — a recycle just falls back to a fresh Connect.
   }
 }
 
-function clearConfig(): void {
+function clearPayload(provider: string): void {
   try {
-    window.sessionStorage.removeItem(CONFIG_KEY);
+    window.sessionStorage.removeItem(`${LINK_KEY_PREFIX}:${provider}`);
   } catch {
     // Storage unavailable — nothing to clear.
   }
@@ -90,19 +94,26 @@ function clearConfig(): void {
 // Fire a deep link the way browsers trust: a real anchor click carries the
 // tap's user activation. On Android, wrap the custom scheme in an
 // intent:// URL — Chromium (Brave included) routes those to the OS handler
-// with a proper external-app dialog, while a raw `owntracks://` navigation
-// from a page is silently swallowed. iOS keeps the plain scheme.
-const OWNTRACKS_ANDROID_PACKAGE = "org.owntracks.android";
-
-function toIntentUrl(url: string): string {
-  const m = /^owntracks:\/\/([\s\S]*)$/.exec(url);
+// with a proper external-app dialog, while a raw custom-scheme navigation
+// from a page is silently swallowed. iOS keeps the plain scheme. The scheme
+// and Android package come from the payload itself (package = the `id=`
+// param of the store link) — no provider branching here.
+function toIntentUrl(url: string, pkg?: string): string {
+  const m = /^([a-z][a-z0-9+.-]*):\/\/([\s\S]*)$/i.exec(url);
   if (!m) return url;
-  return `intent://${m[1]}#Intent;scheme=owntracks;package=${OWNTRACKS_ANDROID_PACKAGE};end`;
+  const pkgPart = pkg ? `;package=${pkg}` : "";
+  return `intent://${m[2]}#Intent;scheme=${m[1]}${pkgPart};end`;
 }
 
-function fireDeepLink(url: string, onMissed: () => void): void {
+function packageFromStoreLink(url?: string): string | undefined {
+  if (!url) return undefined;
+  const m = /[?&]id=([^&]+)/.exec(url);
+  return m ? decodeURIComponent(m[1]) : undefined;
+}
+
+function fireDeepLink(url: string, pkg: string | undefined, onMissed: () => void): void {
   const isAndroid = /Android/i.test(navigator.userAgent);
-  const href = isAndroid ? toIntentUrl(url) : url;
+  const href = isAndroid ? toIntentUrl(url, pkg) : url;
   const a = document.createElement("a");
   a.href = href;
   a.rel = "noopener";
@@ -117,12 +128,27 @@ function fireDeepLink(url: string, onMissed: () => void): void {
   }, LINK_GRACE_MS);
 }
 
-const PLAY_STORE = "https://play.google.com/store/apps/details?id=org.owntracks.android";
-const APP_STORE = "https://apps.apple.com/us/app/owntracks/id692424691";
+// Browser-proof download fallback derived from the deep link itself: if the
+// payload URL carries an inline base64 config, decode it back to the raw
+// config text (the `.otrc` file). Capability detection on the URL format —
+// providers without an inline config simply yield no download button.
+function downloadTextFromPayload(payload: LinkPayload | null): string | undefined {
+  const url = payload?.primaryAction.url;
+  if (!url) return undefined;
+  const m = /[?&]inline=([^&]+)/.exec(url);
+  if (!m) return undefined;
+  try {
+    return atob(m[1]);
+  } catch {
+    return undefined;
+  }
+}
 
 // D6 → D7 lifecycle. One primary action at a time: Connect (no config
-// yet) or Open OwnTracks (re-fire the known config). Stop is always
-// visible while a trip is open, and "new config" covers rotation cases.
+// yet) or Open the tracking app (re-fire the known deep link). Stop is
+// always visible while a trip is open, and "new config" covers rotation
+// cases. The provider payload is rendered generically — this component
+// never branches on `provider` name (Phase 2, Flow B).
 // Auto-retries with backoff while a Started ticket is open; a manual or
 // trip-auto stop quiets the phone server-side (stopped flag), so the
 // poller parks until the driver reconnects.
@@ -132,10 +158,13 @@ export function TrackingPoller({
   locale,
   hasStartedTicket,
   hasOpenTicket = false,
+  setup,
 }: {
   locale: Locale;
   hasStartedTicket: boolean;
   hasOpenTicket?: boolean;
+  /** Guide/store payload from the server (no token issued); null on outage. */
+  setup: SetupPayload | null;
 }) {
   const router = useRouter();
   const [phase, setPhase] = useState<PollState>(hasStartedTicket ? "waiting" : "idle");
@@ -147,13 +176,12 @@ export function TrackingPoller({
   const [busy, setBusy] = useState(false);
   // Restored first (Android recycled the page mid-import) so the driver
   // lands back on the waiting spinner, never on an active Connect that
-  // would invalidate the config they just imported.
-  const [configUrl, setConfigUrl] = useState<string | null>(() =>
-    hasStartedTicket ? loadSavedConfig()?.configUrl ?? null : null,
+  // would invalidate the config they just imported. Keyed by the setup
+  // provider the page resolved (env default server-side).
+  const [payload, setPayload] = useState<LinkPayload | null>(() =>
+    hasStartedTicket && setup ? loadSavedPayload(setup.provider) : null,
   );
-  const [configText, setConfigText] = useState<string | null>(() =>
-    hasStartedTicket ? loadSavedConfig()?.configText ?? null : null,
-  );
+  const configText = downloadTextFromPayload(payload) ?? null;
   const [stopped, setStopped] = useState(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -213,17 +241,16 @@ export function TrackingPoller({
     setBusy(true);
     setErrorCode(undefined);
     try {
-      const res = await connectAction();
-      if (res.ok && res.configUrl) {
-        setConfigUrl(res.configUrl);
-        setConfigText(res.configText ?? null);
-        saveConfig(res.configUrl, res.configText);
+      const res = await connectAction(getClientHints());
+      if (res.ok && res.payload) {
+        setPayload(res.payload);
+        savePayload(res.payload);
         setLinkMissed(false);
         setStopped(false);
         setWaitStart(Date.now());
         setWaitReason("fresh");
         setPhase("waiting");
-        fireDeepLink(res.configUrl, () => setLinkMissed(true));
+        firePrimaryAction(res.payload);
       } else {
         setErrorCode(res.code);
       }
@@ -234,21 +261,33 @@ export function TrackingPoller({
     }
   }
 
+  // Open whatever the payload says to open. `native`/`none` actions have no
+  // deep link to fire — the waiting poller/D7 is the whole UX there.
+  function firePrimaryAction(p: LinkPayload) {
+    if (p.primaryAction.type !== "deeplink" || !p.primaryAction.url) return;
+    fireDeepLink(
+      p.primaryAction.url,
+      packageFromStoreLink(p.storeLinks.android),
+      () => setLinkMissed(true),
+    );
+  }
+
   async function handleReopen() {
     // Retry WITHOUT punishing: re-fires the already-issued config — no
     // backend call, no version bump, so a just-imported setup stays valid.
-    if (!configUrl) return;
+    if (!payload) return;
     setLinkMissed(false);
     setWaitStart(Date.now());
     setWaitReason("fresh");
     if (phase !== "waiting") setPhase("waiting");
-    fireDeepLink(configUrl, () => setLinkMissed(true));
+    firePrimaryAction(payload);
   }
 
   function handleDownloadFile() {
-    // Browser-proof fallback: a downloaded .otrc file opens OwnTracks
-    // through Android's file association, bypassing custom-scheme
-    // navigation entirely (some browsers swallow those silently).
+    // Browser-proof fallback: a downloaded config file opens the tracking
+    // app through Android's file association, bypassing custom-scheme
+    // navigation entirely (some browsers swallow those silently). Text is
+    // derived generically from an inline-config deep link (see helper).
     if (!configText) return;
     const blob = new Blob([configText], { type: "application/otrc" });
     const url = URL.createObjectURL(blob);
@@ -267,9 +306,9 @@ export function TrackingPoller({
     try {
       const res = await stopSharingAction();
       if (res.ok) {
-        setConfigUrl(null);
-        setConfigText(null);
-        clearConfig();
+        if (payload) clearPayload(payload.provider);
+        else if (setup) clearPayload(setup.provider);
+        setPayload(null);
         // Park the poller: the server flag already quieted the phone, and
         // resuming happens through Connect (re-issue clears the flag).
         setStopped(true);
@@ -370,7 +409,7 @@ export function TrackingPoller({
                 {t(locale, "assignments.stopSharing")}
               </Typography>
             </Button>
-          ) : hasStartedTicket && !stopped && configUrl ? (
+          ) : hasStartedTicket && !stopped && payload ? (
             <>
               <Button size="action" disabled>
                 <Loader2 className="size-5 animate-spin" aria-hidden />
@@ -382,7 +421,7 @@ export function TrackingPoller({
                 disabled={busy}
                 className="min-h-(--touch-min) text-sm font-medium text-muted-foreground underline underline-offset-4 disabled:opacity-50"
               >
-                {t(locale, "connect.reopenOwnTracks")}
+                {t(locale, "connect.reopenApp")}
               </button>
               <button
                 type="button"
@@ -425,24 +464,30 @@ export function TrackingPoller({
               )}
             </>
           )}
-          <div className="flex items-center justify-center gap-4">
-            <a
-              href={PLAY_STORE}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-sm font-medium text-muted-foreground underline underline-offset-4"
-            >
-              {t(locale, "connect.storeAndroid")}
-            </a>
-            <a
-              href={APP_STORE}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-sm font-medium text-muted-foreground underline underline-offset-4"
-            >
-              {t(locale, "connect.storeIOS")}
-            </a>
-          </div>
+          {(payload?.storeLinks.android ?? setup?.storeLinks.android) && (
+            <div className="flex items-center justify-center gap-4">
+              {(payload?.storeLinks.android ?? setup?.storeLinks.android) && (
+                <a
+                  href={payload?.storeLinks.android ?? setup?.storeLinks.android}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-sm font-medium text-muted-foreground underline underline-offset-4"
+                >
+                  {t(locale, "connect.storeAndroid")}
+                </a>
+              )}
+              {(payload?.storeLinks.ios ?? setup?.storeLinks.ios) && (
+                <a
+                  href={payload?.storeLinks.ios ?? setup?.storeLinks.ios}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-sm font-medium text-muted-foreground underline underline-offset-4"
+                >
+                  {t(locale, "connect.storeIOS")}
+                </a>
+              )}
+            </div>
+          )}
         </div>
       </div>
     </div>
