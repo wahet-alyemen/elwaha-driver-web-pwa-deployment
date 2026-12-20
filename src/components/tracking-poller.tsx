@@ -197,6 +197,20 @@ export function TrackingPoller({
     setup?.provider ?? "owntracks",
   );
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  // Two-tap guard on "new config": first tap arms, second tap within 3s
+  // actually re-issues (which bumps the token and invalidates the phone's
+  // current import) — one accidental tap must never do that.
+  const [confirmNewConfig, setConfirmNewConfig] = useState(false);
+  const confirmTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Caption under the picker once the driver switches provider mid-session:
+  // the other app's setup goes stale until they switch back and reconnect.
+  const [providerSwitched, setProviderSwitched] = useState(false);
+
+  useEffect(() => {
+    return () => {
+      if (confirmTimerRef.current) clearTimeout(confirmTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     // Client-only reads deferred past mount (SSR renders defaults; the
@@ -214,24 +228,31 @@ export function TrackingPoller({
   }, []);
 
   async function selectProvider(provider: string) {
+    if (provider === selectedProvider) return;
     setSelectedProvider(provider);
     try {
       window.localStorage.setItem("waha-driver-track-provider", provider);
     } catch {
       // storage unavailable — choice lasts for this session only
     }
+    // Safe switch: clear the displayed payload and reset the wait — the
+    // other app's saved config stays in sessionStorage but is not shown
+    // or fired from here. The driver taps Connect once: the deep link
+    // re-applies a current token into this app (server reuse window keeps
+    // it bump-free when still valid). Nothing breaks server-side.
+    setProviderSwitched(true);
+    setPayload(null);
+    setLastPing(null);
+    setLinkMissed(false);
+    setConfirmNewConfig(false);
+    if (confirmTimerRef.current) clearTimeout(confirmTimerRef.current);
+    setWaitStart(Date.now());
+    setWaitReason("fresh");
+    setPhase(hasStartedTicket ? "waiting" : "idle");
     setErrorCode(undefined);
     const fresh = await getSetupAction(provider);
     if (fresh) {
       setLocalSetup(fresh);
-      const saved = loadSavedPayload(fresh.provider);
-      setPayload(saved);
-      setLinkMissed(false);
-      if (saved) {
-        setWaitStart(Date.now());
-        setWaitReason("fresh");
-        if (hasStartedTicket) setPhase("waiting");
-      }
     } else {
       setErrorCode("PROVIDER_NOT_ALLOWED");
     }
@@ -325,6 +346,31 @@ export function TrackingPoller({
       packageFromStoreLink(p.storeLinks.android),
       () => setLinkMissed(true),
     );
+  }
+
+  // Fire the payload's secondary action (e.g. Traccar Start): import alone
+  // does not begin sending, so this is the tap that actually starts the
+  // first ping. A miss surfaces the same install hint as the primary link.
+  function handleSecondary() {
+    const action = payload?.secondaryAction;
+    if (!action || action.type !== "deeplink" || !action.url) return;
+    fireDeepLink(action.url, packageFromStoreLink(payload.storeLinks.android), () =>
+      setLinkMissed(true),
+    );
+  }
+
+  // Two-tap confirm for "new config": arm on first tap (caption swaps to
+  // the replace warning for 3s), re-issue only on the confirming tap.
+  function handleNewConfig() {
+    if (!confirmNewConfig) {
+      setConfirmNewConfig(true);
+      if (confirmTimerRef.current) clearTimeout(confirmTimerRef.current);
+      confirmTimerRef.current = setTimeout(() => setConfirmNewConfig(false), 3000);
+      return;
+    }
+    setConfirmNewConfig(false);
+    if (confirmTimerRef.current) clearTimeout(confirmTimerRef.current);
+    void handleConnect();
   }
 
   async function handleReopen() {
@@ -432,7 +478,9 @@ export function TrackingPoller({
           {phase === "waiting" && (
             <Typography variant="caption">{t(locale, "connect.approveHint")}</Typography>
           )}
-          {payload?.manualSetup && phase === "waiting" && (
+          {/* Manual entry is fallback-only: shown when the deep link
+              missed or the wait already failed — never during the wait. */}
+          {payload?.manualSetup && (linkMissed || phase === "failed") && (
             <div className="flex flex-col gap-3 pt-1">
               <ol className="flex flex-col gap-1.5">
                 {payload.steps.map((key, i) => (
@@ -525,6 +573,12 @@ export function TrackingPoller({
         </div>
       )}
 
+      {providerSwitched && !isNative && (
+        <Typography variant="caption" className="text-center text-muted-foreground">
+          {t(locale, "connect.providerSwitchWarn")}
+        </Typography>
+      )}
+
       {/* State-based bar: not connected → Connect (disabled with its reason
           while there is nothing to connect); waiting for the first ping →
           disabled Connect with spinner; live → Stop sharing only. */}
@@ -539,35 +593,60 @@ export function TrackingPoller({
             </Button>
           ) : hasStartedTicket && !stopped && payload ? (
             <>
+              {/* Waiting bar stays near-empty: disabled Connect + the
+                  payload's Start action only. Reopen / new config /
+                  download appear solely on link-missed or failed. */}
               <Button size="action" disabled>
                 <Loader2 className="size-5 animate-spin" aria-hidden />
                 <Typography variant="label">{t(locale, "connect.connectCta")}</Typography>
               </Button>
-              <button
-                type="button"
-                onClick={handleReopen}
-                disabled={busy}
-                className="min-h-(--touch-min) text-sm font-medium text-muted-foreground underline underline-offset-4 disabled:opacity-50"
-              >
-                {t(locale, "connect.reopenApp")}
-              </button>
-              <button
-                type="button"
-                onClick={handleConnect}
-                disabled={busy}
-                className="min-h-(--touch-min) text-sm font-medium text-muted-foreground underline underline-offset-4 disabled:opacity-50"
-              >
-                {t(locale, "connect.newConfig")}
-              </button>
-              {configText && (
-                <button
-                  type="button"
-                  onClick={handleDownloadFile}
+              {payload.secondaryAction?.type === "deeplink" && payload.secondaryAction.url && (
+                <Button
+                  size="action"
+                  variant="secondary"
+                  onClick={handleSecondary}
                   disabled={busy}
-                  className="min-h-(--touch-min) text-sm font-medium text-muted-foreground underline underline-offset-4 disabled:opacity-50"
                 >
-                  {t(locale, "connect.downloadConfig")}
-                </button>
+                  <Typography variant="label">
+                    {t(
+                      locale,
+                      payload.secondaryAction.labelKey ?? "connect.startTrackingAction",
+                    )}
+                  </Typography>
+                </Button>
+              )}
+              {(linkMissed || phase === "failed") && (
+                <>
+                  <button
+                    type="button"
+                    onClick={handleReopen}
+                    disabled={busy}
+                    className="min-h-(--touch-min) text-sm font-medium text-muted-foreground underline underline-offset-4 disabled:opacity-50"
+                  >
+                    {t(locale, "connect.reopenApp")}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleNewConfig}
+                    disabled={busy}
+                    className="min-h-(--touch-min) text-sm font-medium text-muted-foreground underline underline-offset-4 disabled:opacity-50"
+                  >
+                    {t(
+                      locale,
+                      confirmNewConfig ? "connect.replaceConfirm" : "connect.newConfig",
+                    )}
+                  </button>
+                  {configText && (
+                    <button
+                      type="button"
+                      onClick={handleDownloadFile}
+                      disabled={busy}
+                      className="min-h-(--touch-min) text-sm font-medium text-muted-foreground underline underline-offset-4 disabled:opacity-50"
+                    >
+                      {t(locale, "connect.downloadConfig")}
+                    </button>
+                  )}
+                </>
               )}
             </>
           ) : !hasStartedTicket ? (

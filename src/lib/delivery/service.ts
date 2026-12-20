@@ -50,12 +50,21 @@ export function failTicket(
 export interface LinkPayload {
   provider: string;
   primaryAction: { type: "deeplink" | "native" | "none"; url?: string };
+  /**
+   * Optional second tap after the config import (e.g. Traccar Start —
+   * import alone does not begin sending). `labelKey` is an i18n key.
+   */
+  secondaryAction?: {
+    type: "deeplink" | "native" | "none";
+    url?: string;
+    labelKey?: string;
+  };
   storeLinks: { android?: string; ios?: string };
   /** i18n keys rendered by the guide (e.g. `connect.provider.owntracks.*`). */
   steps: string[];
   /**
-   * Copyable manual-entry values (providers without a config-import deep
-   * link, e.g. Traccar settings entry). `labelKey` is an i18n key.
+   * Copyable manual-entry fallback (shown only on link-missed / failed),
+   * e.g. Traccar Server URL + Device ID. `labelKey` is an i18n key.
    */
   manualSetup?: { fields: { labelKey: string; value: string }[] };
   expiresAt: string;

@@ -138,6 +138,9 @@
     "soon": "The full tracking screen lands in the next step",
     "connectCta": "Connect tracking",
     "newConfig": "Get a new config (cancels the current setup)",
+    "replaceConfirm": "Tap again to replace current setup",
+    "startTrackingAction": "Start tracking",
+    "providerSwitchWarn": "Switching replaces the other app's setup",
     "reopenOwnTracks": "Open OwnTracks again",
     "reopenApp": "Open tracking app again",
     "providerChoice": "Tracking app",
@@ -179,11 +182,10 @@
         "approve": "Approve the setup, then leave the app open"
       },
       "traccar": {
-        "openSettings": "Open Traccar Client settings",
-        "enterServerUrl": "Enter the server URL below exactly as shown",
-        "enterDeviceId": "Enter the device ID below exactly as shown",
-        "tuneTracking": "Set Accuracy to High, Distance 0 / Interval 30s, Stationary heartbeat 60s",
-        "allowBackground": "Allow background location and battery exemption, then tap Send location once"
+        "confirmConfig": "Confirm the setup import in Traccar Client",
+        "startTracking": "Tap Start in Traccar (or the Start button here)",
+        "allowBackground": "Allow background location and battery exemption",
+        "keepOpen": "Keep Traccar Client open until you see “Connected”"
       }
     },
     "stopSharingTitle": "Stop sharing",
