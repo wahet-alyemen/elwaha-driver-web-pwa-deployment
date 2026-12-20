@@ -140,6 +140,15 @@
     "newConfig": "Get a new config (cancels the current setup)",
     "reopenOwnTracks": "Open OwnTracks again",
     "reopenApp": "Open tracking app again",
+    "providerChoice": "Tracking app",
+    "providerOwntracks": "OwnTracks",
+    "providerTraccar": "Traccar",
+    "copy": "Copy",
+    "copied": "Copied",
+    "manual": {
+      "serverUrl": "Server URL",
+      "deviceId": "Device ID"
+    },
     "approveHint": "Approve the setup in the tracking app, then leave it open",
     "openOwnTracks": "Open OwnTracks",
     "downloadConfig": "Download setup file (open it to import)",
@@ -168,6 +177,13 @@
         "tapConnect": "Tap “Connect tracking” below",
         "openApp": "Open the tracking app when prompted",
         "approve": "Approve the setup, then leave the app open"
+      },
+      "traccar": {
+        "openSettings": "Open Traccar Client settings",
+        "enterServerUrl": "Enter the server URL below exactly as shown",
+        "enterDeviceId": "Enter the device ID below exactly as shown",
+        "tuneTracking": "Set Accuracy to High, Distance 0 / Interval 30s, Stationary heartbeat 60s",
+        "allowBackground": "Allow background location and battery exemption, then tap Send location once"
       }
     },
     "stopSharingTitle": "Stop sharing",

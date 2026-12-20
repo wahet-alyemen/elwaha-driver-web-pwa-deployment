@@ -6,6 +6,8 @@
 export interface ClientHints {
   platform: "android" | "ios" | "other";
   native: boolean;
+  /** Selected provider id (picker, non-native only). Omitted in wrappers. */
+  provider?: string;
 }
 
 export function getClientHints(): ClientHints {

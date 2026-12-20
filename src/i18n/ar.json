@@ -140,6 +140,15 @@
     "newConfig": "إعداد جديد (هيلغي الإعداد الحالي)",
     "reopenOwnTracks": "افتح OwnTracks تاني",
     "reopenApp": "افتح تطبيق التتبع تاني",
+    "providerChoice": "تطبيق التتبع",
+    "providerOwntracks": "OwnTracks",
+    "providerTraccar": "Traccar",
+    "copy": "نسخ",
+    "copied": "اتنسخ",
+    "manual": {
+      "serverUrl": "عنوان الخادم (Server URL)",
+      "deviceId": "معرّف الجهاز (Device ID)"
+    },
     "approveHint": "وافق على الإعداد في تطبيق التتبع وسيبه مفتوح",
     "openOwnTracks": "فتح OwnTracks",
     "downloadConfig": "تنزيل ملف الإعداد (افتحه عشان يتسطب)",
@@ -168,6 +177,13 @@
         "tapConnect": "اضغط «شغّل تتبع مكانك» تحت",
         "openApp": "افتح تطبيق التتبع لما يُطلب منك",
         "approve": "وافق على الإعداد وسيبه مفتوح"
+      },
+      "traccar": {
+        "openSettings": "افتح إعدادات تطبيق Traccar",
+        "enterServerUrl": "اكتب عنوان الخادم اللي تحت زي ما هو بالظبط",
+        "enterDeviceId": "اكتب معرّف الجهاز اللي تحت زي ما هو بالظبط",
+        "tuneTracking": "خلّي الدقة High والمسافة 0 والفاصل 30 ثانية ونبضة الثبات 60 ثانية",
+        "allowBackground": "اسمح بالموقع في الخلفية واستثنِ التطبيق من توفير البطارية، وبعدين دوس «إرسال الموقع» مرة"
       }
     },
     "stopSharingTitle": "إيقاف المشاركة",

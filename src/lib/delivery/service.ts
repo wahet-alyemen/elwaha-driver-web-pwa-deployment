@@ -53,6 +53,11 @@ export interface LinkPayload {
   storeLinks: { android?: string; ios?: string };
   /** i18n keys rendered by the guide (e.g. `connect.provider.owntracks.*`). */
   steps: string[];
+  /**
+   * Copyable manual-entry values (providers without a config-import deep
+   * link, e.g. Traccar settings entry). `labelKey` is an i18n key.
+   */
+  manualSetup?: { fields: { labelKey: string; value: string }[] };
   expiresAt: string;
 }
 

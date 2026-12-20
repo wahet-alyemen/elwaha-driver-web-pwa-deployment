@@ -11,6 +11,7 @@ import { Typography } from "@/components/ui/typography";
 import { ErrorAlert } from "@/components/error-alert";
 import {
   connectAction,
+  getSetupAction,
   pollStatusAction,
   setTrackState,
   stopSharingAction,
@@ -185,6 +186,57 @@ export function TrackingPoller({
   const [stopped, setStopped] = useState(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  // ── Provider picker (non-native only) ─────────────────────────
+  // Installed PWA / browser: driver picks the tracking app; choice persists
+  // per install and drives setup fetch + D6 hint. Native wrapper
+  // (Capacitor): picker never renders and no provider hint is sent — the
+  // wrapper path resolves server-side. Detected after mount (client-only).
+  const [isNative, setIsNative] = useState(false);
+  const [localSetup, setLocalSetup] = useState<SetupPayload | null>(setup);
+  const [selectedProvider, setSelectedProvider] = useState<string>(
+    setup?.provider ?? "owntracks",
+  );
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+
+  useEffect(() => {
+    // Client-only reads deferred past mount (SSR renders defaults; the
+    // picker appears once device facts are known — never in a wrapper).
+    const raf = requestAnimationFrame(() => {
+      setIsNative(getClientHints().native);
+      try {
+        const stored = window.localStorage.getItem("waha-driver-track-provider");
+        if (stored) setSelectedProvider(stored);
+      } catch {
+        // storage unavailable — server default stands
+      }
+    });
+    return () => cancelAnimationFrame(raf);
+  }, []);
+
+  async function selectProvider(provider: string) {
+    setSelectedProvider(provider);
+    try {
+      window.localStorage.setItem("waha-driver-track-provider", provider);
+    } catch {
+      // storage unavailable — choice lasts for this session only
+    }
+    setErrorCode(undefined);
+    const fresh = await getSetupAction(provider);
+    if (fresh) {
+      setLocalSetup(fresh);
+      const saved = loadSavedPayload(fresh.provider);
+      setPayload(saved);
+      setLinkMissed(false);
+      if (saved) {
+        setWaitStart(Date.now());
+        setWaitReason("fresh");
+        if (hasStartedTicket) setPhase("waiting");
+      }
+    } else {
+      setErrorCode("PROVIDER_NOT_ALLOWED");
+    }
+  }
+
   // Refresh the feed when the driver comes back from OwnTracks: the open /
   // started ticket list may have changed while the PWA was backgrounded,
   // and a stale "no open tasks" is worse than a slow one.
@@ -241,7 +293,10 @@ export function TrackingPoller({
     setBusy(true);
     setErrorCode(undefined);
     try {
-      const res = await connectAction(getClientHints());
+      const hints = getClientHints();
+      const res = await connectAction(
+        hints.native ? hints : { ...hints, provider: selectedProvider },
+      );
       if (res.ok && res.payload) {
         setPayload(res.payload);
         savePayload(res.payload);
@@ -307,7 +362,7 @@ export function TrackingPoller({
       const res = await stopSharingAction();
       if (res.ok) {
         if (payload) clearPayload(payload.provider);
-        else if (setup) clearPayload(setup.provider);
+        else if (localSetup) clearPayload(localSetup.provider);
         setPayload(null);
         // Park the poller: the server flag already quieted the phone, and
         // resuming happens through Connect (re-issue clears the flag).
@@ -377,6 +432,46 @@ export function TrackingPoller({
           {phase === "waiting" && (
             <Typography variant="caption">{t(locale, "connect.approveHint")}</Typography>
           )}
+          {payload?.manualSetup && phase === "waiting" && (
+            <div className="flex flex-col gap-3 pt-1">
+              <ol className="flex flex-col gap-1.5">
+                {payload.steps.map((key, i) => (
+                  <li key={key} className="flex items-start gap-2">
+                    <span
+                      aria-hidden
+                      className="flex size-5 shrink-0 items-center justify-center rounded-full bg-primary text-[11px] font-bold text-primary-foreground"
+                    >
+                      {i + 1}
+                    </span>
+                    <Typography variant="caption">{t(locale, key)}</Typography>
+                  </li>
+                ))}
+              </ol>
+              {payload.manualSetup.fields.map((field) => (
+                <div key={field.labelKey} className="flex flex-col gap-1">
+                  <Typography variant="caption">{t(locale, field.labelKey)}</Typography>
+                  <div className="flex items-center gap-2">
+                    <code
+                      dir="ltr"
+                      className="min-w-0 flex-1 break-all rounded-md bg-muted px-2 py-1.5 text-left text-xs select-all"
+                    >
+                      {field.value}
+                    </code>
+                    <button
+                      type="button"
+                      className="shrink-0 text-sm font-medium text-muted-foreground underline underline-offset-4"
+                      onClick={() => {
+                        void navigator.clipboard?.writeText(field.value).catch(() => {});
+                        setCopiedKey(field.labelKey);
+                      }}
+                    >
+                      {t(locale, copiedKey === field.labelKey ? "connect.copied" : "connect.copy")}
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
           {phase !== "idle" && (
             <Typography variant="caption">{t(locale, "connect.checking")}</Typography>
           )}
@@ -395,6 +490,39 @@ export function TrackingPoller({
           error={tErrorCode(locale, errorCode)}
           variant={errorCode === "BACKEND_UNREACHABLE" ? "warning" : "destructive"}
         />
+      )}
+
+      {/* Provider picker — installed PWA/browser only (never in a native
+          wrapper). Choice persists per install and drives setup + D6 hint. */}
+      {!isNative && (
+        <div
+          role="radiogroup"
+          aria-label={t(locale, "connect.providerChoice")}
+          className="flex gap-2"
+        >
+          {(
+            [
+              { id: "owntracks", labelKey: "connect.providerOwntracks" },
+              { id: "traccar", labelKey: "connect.providerTraccar" },
+            ] as const
+          ).map((option) => (
+            <button
+              key={option.id}
+              type="button"
+              role="radio"
+              aria-checked={selectedProvider === option.id}
+              onClick={() => void selectProvider(option.id)}
+              disabled={busy}
+              className={
+                selectedProvider === option.id
+                  ? "min-h-(--touch-min) flex-1 rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground disabled:opacity-50"
+                  : "min-h-(--touch-min) flex-1 rounded-md border border-border bg-card px-3 text-sm font-medium text-muted-foreground disabled:opacity-50"
+              }
+            >
+              {t(locale, option.labelKey)}
+            </button>
+          ))}
+        </div>
       )}
 
       {/* State-based bar: not connected → Connect (disabled with its reason
@@ -464,11 +592,11 @@ export function TrackingPoller({
               )}
             </>
           )}
-          {(payload?.storeLinks.android ?? setup?.storeLinks.android) && (
+          {(payload?.storeLinks.android ?? localSetup?.storeLinks.android) && (
             <div className="flex items-center justify-center gap-4">
-              {(payload?.storeLinks.android ?? setup?.storeLinks.android) && (
+              {(payload?.storeLinks.android ?? localSetup?.storeLinks.android) && (
                 <a
-                  href={payload?.storeLinks.android ?? setup?.storeLinks.android}
+                  href={payload?.storeLinks.android ?? localSetup?.storeLinks.android}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="text-sm font-medium text-muted-foreground underline underline-offset-4"
@@ -476,9 +604,9 @@ export function TrackingPoller({
                   {t(locale, "connect.storeAndroid")}
                 </a>
               )}
-              {(payload?.storeLinks.ios ?? setup?.storeLinks.ios) && (
+              {(payload?.storeLinks.ios ?? localSetup?.storeLinks.ios) && (
                 <a
-                  href={payload?.storeLinks.ios ?? setup?.storeLinks.ios}
+                  href={payload?.storeLinks.ios ?? localSetup?.storeLinks.ios}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="text-sm font-medium text-muted-foreground underline underline-offset-4"
