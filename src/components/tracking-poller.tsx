@@ -105,6 +105,36 @@ function clearPayload(provider: string): void {
   }
 }
 
+// Stopped marker: display-only hint so a reload/remount paints idle
+// immediately instead of waiting→live from a stale stored point. Holds
+// NO credential — just a flag + timestamp. The backend `state` field is
+// authoritative and corrects this within one poll (~2s) if it disagrees.
+const STOPPED_KEY = "waha-driver-track-stopped";
+
+function loadStoppedMarker(): boolean {
+  try {
+    return window.sessionStorage.getItem(STOPPED_KEY) !== null;
+  } catch {
+    return false;
+  }
+}
+
+function saveStoppedMarker(): void {
+  try {
+    window.sessionStorage.setItem(STOPPED_KEY, JSON.stringify({ at: Date.now() }));
+  } catch {
+    // Storage unavailable — backend state still corrects on first poll.
+  }
+}
+
+function clearStoppedMarker(): void {
+  try {
+    window.sessionStorage.removeItem(STOPPED_KEY);
+  } catch {
+    // Storage unavailable — nothing to clear.
+  }
+}
+
 // Fire a deep link the way browsers trust: a real anchor click carries the
 // tap's user activation. On Android, wrap the custom scheme in an
 // intent:// URL — Chromium (Brave included) routes those to the OS handler
@@ -181,7 +211,9 @@ export function TrackingPoller({
   setup: SetupPayload | null;
 }) {
   const router = useRouter();
-  const [phase, setPhase] = useState<PollState>(hasStartedTicket ? "waiting" : "idle");
+  const [phase, setPhase] = useState<PollState>(() =>
+    loadStoppedMarker() ? "idle" : hasStartedTicket ? "waiting" : "idle",
+  );
   const [lastPing, setLastPing] = useState<string | null>(null);
   const [waitReason, setWaitReason] = useState<WaitReason>("fresh");
   const [waitStart, setWaitStart] = useState(() => Date.now());
@@ -200,7 +232,7 @@ export function TrackingPoller({
     hasStartedTicket && setup ? loadSavedPayload(setup.provider) : null,
   );
   const configText = downloadTextFromPayload(payload) ?? null;
-  const [stopped, setStopped] = useState(false);
+  const [stopped, setStopped] = useState(() => loadStoppedMarker());
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // ── Provider picker (non-native only) ─────────────────────────
@@ -266,7 +298,7 @@ export function TrackingPoller({
     if (confirmTimerRef.current) clearTimeout(confirmTimerRef.current);
     setWaitStart(receiptNow());
     setWaitReason("fresh");
-    setPhase(hasStartedTicket ? "waiting" : "idle");
+    setPhase(loadStoppedMarker() ? "idle" : hasStartedTicket ? "waiting" : "idle");
     setErrorCode(undefined);
     const fresh = await getSetupAction(provider);
     if (fresh) {
@@ -297,6 +329,15 @@ export function TrackingPoller({
       if (cancelled) return;
       if (res === null) {
         router.push("/login?reason=expired");
+        return;
+      }
+      // Three-state authority: stopped parks the poller regardless of any
+      // pre-stop stored point (backend `connected` is already false then).
+      if (res.state === "stopped" || res.stopped) {
+        setStopped(true);
+        setPhase("idle");
+        setStuck(false);
+        saveStoppedMarker();
         return;
       }
       if (res.lastAcceptedAt) setLastPing(res.lastAcceptedAt);
@@ -349,6 +390,7 @@ export function TrackingPoller({
         savePayload(res.payload);
         setLinkMissed(false);
         setStopped(false);
+        clearStoppedMarker();
         setStuck(false);
         setWaitStart(receiptNow());
         setWaitReason("fresh");
@@ -439,7 +481,10 @@ export function TrackingPoller({
         setPayload(null);
         // Park the poller: the server flag already quieted the phone, and
         // resuming happens through Connect (re-issue clears the flag).
+        // Marker survives the router.refresh() remount below; backend
+        // `state: "stopped"` on next poll keeps it parked regardless.
         setStopped(true);
+        saveStoppedMarker();
         setPhase("idle");
         router.refresh();
       } else {

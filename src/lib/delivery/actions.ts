@@ -142,6 +142,8 @@ export async function pollStatusAction(): Promise<
   } catch (e) {
     if (e instanceof ApiError && e.statusCode === 401) return null;
     return {
+      state: "not_connected",
+      stopped: false,
       connected: false,
       lastAcceptedAt: null,
       lastAttemptAt: null,

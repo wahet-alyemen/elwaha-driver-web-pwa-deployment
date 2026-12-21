@@ -78,6 +78,10 @@ export interface SetupPayload {
 }
 
 export interface ConnectionStatus {
+  /** Authoritative three-state: stopped > connected > not_connected. */
+  state: "connected" | "not_connected" | "stopped";
+  /** True when the backend quiet-stop flag is set. */
+  stopped: boolean;
   connected: boolean;
   lastAcceptedAt: string | null;
   /** Current backend token version (stale-payload detection). */
