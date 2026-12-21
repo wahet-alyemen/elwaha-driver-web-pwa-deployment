@@ -31,7 +31,9 @@ type PollState = "idle" | "waiting" | "live" | "failed";
 //            typical indoors) → step outside
 //  - fresh:  first seconds after firing the deep link — give it a moment
 //            before claiming "silent".
-type WaitReason = "fresh" | "silent" | "weak" | "trying";
+//  - contact: an authenticated ping at/under the contact ceiling arrived
+//            but no fix ≤30 m stored yet — app is connected, GPS weak.
+type WaitReason = "fresh" | "silent" | "weak" | "trying" | "contact";
 
 const FAST_MS = 15_000; // 15s × 2min, then 60s backoff (decision 3, bounded)
 const FAST_WINDOW_MS = 2 * 60_000;
@@ -308,13 +310,15 @@ export function TrackingPoller({
       // Waiting sub-state from this poll's heartbeat (never in render —
       // Date.now() is impure; this is the effect body, always fresh).
       setWaitReason(
-        res.lastAttemptAt && res.lastAttemptAccuracy != null && res.lastAttemptAccuracy > 30
-          ? "weak"
-          : res.lastAttemptAt
-            ? "trying"
-            : elapsed > SILENT_AFTER_MS
-              ? "silent"
-              : "fresh",
+        !res.connected && res.firstContactAt
+          ? "contact"
+          : res.lastAttemptAt && res.lastAttemptAccuracy != null && res.lastAttemptAccuracy > 30
+            ? "weak"
+            : res.lastAttemptAt
+              ? "trying"
+              : elapsed > SILENT_AFTER_MS
+                ? "silent"
+                : "fresh",
       );
       const attemptMs = res.lastAttemptAt ? new Date(res.lastAttemptAt).getTime() : null;
       setStuck(
@@ -461,11 +465,13 @@ export function TrackingPoller({
     );
 
   const waitingText =
-    waitReason === "weak"
-      ? t(locale, "connect.stateWeak")
-      : waitReason === "silent"
-        ? t(locale, "connect.stateSilent")
-        : t(locale, "connect.stateWaiting");
+    waitReason === "contact"
+      ? t(locale, "connect.stateContact")
+      : waitReason === "weak"
+        ? t(locale, "connect.stateWeak")
+        : waitReason === "silent"
+          ? t(locale, "connect.stateSilent")
+          : t(locale, "connect.stateWaiting");
 
   return (
     <div className="flex flex-col gap-4 pb-24">

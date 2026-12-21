@@ -158,6 +158,7 @@
     "stateWaiting": "Waiting for the first point… keep the app open",
     "stateSilent": "The tracking app hasn't sent anything — open it and approve the setup",
     "stateWeak": "Weak location signal — step outside for a moment",
+    "stateContact": "Tracking app connected — location signal is weak, step outside for a precise fix",
     "stateConnected": "Connected — your location is being received",
     "stateFailed": "No location arrived. Retrying automatically",
     "installMissed": "If the app didn't open — install the tracking app first",

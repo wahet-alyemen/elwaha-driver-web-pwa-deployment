@@ -84,6 +84,11 @@ export interface ConnectionStatus {
   trackingTokenVersion: number;
   /** Issue stamp of the current token version (ISO), null if never issued. */
   lastLinkIssuedAt: string | null;
+  /** First ≤ceiling authenticated ping this issue round (ISO) or null. */
+  firstContactAt: string | null;
+  firstContactAccuracy: number | null;
+  /** Contact ceiling echoed by the backend (metres). */
+  contactCeiling: number;
   // Phone heartbeat: bumped on every ping that passed credentials —
   // stored or discarded. Lets the poller distinguish "phone silent
   // (import pending / app dead)" from "phone talking but weak fix".

@@ -148,6 +148,9 @@ export async function pollStatusAction(): Promise<
       lastAttemptAccuracy: null,
       trackingTokenVersion: 0,
       lastLinkIssuedAt: null,
+      firstContactAt: null,
+      firstContactAccuracy: null,
+      contactCeiling: 80,
       at: new Date().toISOString(),
     };
   }
