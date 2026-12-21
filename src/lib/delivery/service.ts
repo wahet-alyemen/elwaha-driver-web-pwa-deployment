@@ -80,6 +80,10 @@ export interface SetupPayload {
 export interface ConnectionStatus {
   connected: boolean;
   lastAcceptedAt: string | null;
+  /** Current backend token version (stale-payload detection). */
+  trackingTokenVersion: number;
+  /** Issue stamp of the current token version (ISO), null if never issued. */
+  lastLinkIssuedAt: string | null;
   // Phone heartbeat: bumped on every ping that passed credentials —
   // stored or discarded. Lets the poller distinguish "phone silent
   // (import pending / app dead)" from "phone talking but weak fix".

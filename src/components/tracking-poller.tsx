@@ -38,7 +38,14 @@ const FAST_WINDOW_MS = 2 * 60_000;
 const SILENT_AFTER_MS = 12_000;
 const LINK_GRACE_MS = 1500; // deep-link handoff check
 const LINK_KEY_PREFIX = "waha-driver-track-link";
-const CONFIG_TTL_MS = 10 * 60_000;
+// Restore TTL aligned with the backend reuse window (5 min): a restored
+// payload is display-only (manual fields / store links) and is NEVER
+// fired — firing always goes through a fresh D6 request (request-on-fire).
+const CONFIG_TTL_MS = 5 * 60_000;
+const STUCK_AFTER_MS = 45_000; // no ping attempt this long after issue → recovery affordances
+// Module-scope clock read for event handlers (keeps the purity lint from
+// inferring render-time impurity on handler bodies).
+const receiptNow = () => Date.now();
 
 function isLinkPayload(v: unknown): v is LinkPayload {
   if (!v || typeof v !== "object") return false;
@@ -55,6 +62,10 @@ function isLinkPayload(v: unknown): v is LinkPayload {
 // "waiting" instead of offering an active Connect whose tap would issue a
 // fresh link and invalidate the config the driver just imported (version
 // bump). Key includes the provider so configs never clobber each other.
+// The restored payload is display-only (steps/manual fields/store links);
+// firing a deep link always goes through a fresh D6 request — see
+// handleReopen (request-on-fire), so a restored payload can never replay
+// a stale token version into the phone.
 function loadSavedPayload(provider: string): LinkPayload | null {
   try {
     const raw = window.sessionStorage.getItem(`${LINK_KEY_PREFIX}:${provider}`);
@@ -172,6 +183,10 @@ export function TrackingPoller({
   const [lastPing, setLastPing] = useState<string | null>(null);
   const [waitReason, setWaitReason] = useState<WaitReason>("fresh");
   const [waitStart, setWaitStart] = useState(() => Date.now());
+  // Stuck: no authenticated ping attempt since this issue after 45s —
+  // recovery affordances (Reopen/New config/manual fields) appear without
+  // waiting for the full failed phase.
+  const [stuck, setStuck] = useState(false);
   const [linkMissed, setLinkMissed] = useState(false);
   const [errorCode, setErrorCode] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
@@ -243,10 +258,11 @@ export function TrackingPoller({
     setProviderSwitched(true);
     setPayload(null);
     setLastPing(null);
+    setStuck(false);
     setLinkMissed(false);
     setConfirmNewConfig(false);
     if (confirmTimerRef.current) clearTimeout(confirmTimerRef.current);
-    setWaitStart(Date.now());
+    setWaitStart(receiptNow());
     setWaitReason("fresh");
     setPhase(hasStartedTicket ? "waiting" : "idle");
     setErrorCode(undefined);
@@ -300,6 +316,12 @@ export function TrackingPoller({
               ? "silent"
               : "fresh",
       );
+      const attemptMs = res.lastAttemptAt ? new Date(res.lastAttemptAt).getTime() : null;
+      setStuck(
+        !res.connected &&
+          elapsed > STUCK_AFTER_MS &&
+          (attemptMs === null || attemptMs < waitStart),
+      );
       timerRef.current = setTimeout(run, elapsed < FAST_WINDOW_MS ? FAST_MS : 60_000);
     };
     const t = setTimeout(run, 2_000);
@@ -323,7 +345,8 @@ export function TrackingPoller({
         savePayload(res.payload);
         setLinkMissed(false);
         setStopped(false);
-        setWaitStart(Date.now());
+        setStuck(false);
+        setWaitStart(receiptNow());
         setWaitReason("fresh");
         setPhase("waiting");
         firePrimaryAction(res.payload);
@@ -373,15 +396,15 @@ export function TrackingPoller({
     void handleConnect();
   }
 
+  // Request-on-fire: NEVER replay a saved payload. Reopen performs a
+  // fresh D6 request and fires whatever the backend returns right now.
+  // Inside the backend reuse window (<5 min, no stored point yet) that
+  // request returns the SAME version — a just-imported setup stays valid
+  // (the Flow-A double-tap protection). Outside it the backend bumps and
+  // this same tap fires the new link, so the import dialog heals it.
+  // A saved payload can therefore never import a stale token version.
   async function handleReopen() {
-    // Retry WITHOUT punishing: re-fires the already-issued config — no
-    // backend call, no version bump, so a just-imported setup stays valid.
-    if (!payload) return;
-    setLinkMissed(false);
-    setWaitStart(Date.now());
-    setWaitReason("fresh");
-    if (phase !== "waiting") setPhase("waiting");
-    firePrimaryAction(payload);
+    await handleConnect();
   }
 
   function handleDownloadFile() {
@@ -480,7 +503,7 @@ export function TrackingPoller({
           )}
           {/* Manual entry is fallback-only: shown when the deep link
               missed or the wait already failed — never during the wait. */}
-          {payload?.manualSetup && (linkMissed || phase === "failed") && (
+          {payload?.manualSetup && (linkMissed || phase === "failed" || stuck) && (
             <div className="flex flex-col gap-3 pt-1">
               <ol className="flex flex-col gap-1.5">
                 {payload.steps.map((key, i) => (
@@ -615,7 +638,7 @@ export function TrackingPoller({
                   </Typography>
                 </Button>
               )}
-              {(linkMissed || phase === "failed") && (
+              {(linkMissed || phase === "failed" || stuck) && (
                 <>
                   <button
                     type="button"

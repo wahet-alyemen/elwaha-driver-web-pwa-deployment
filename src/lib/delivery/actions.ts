@@ -146,6 +146,8 @@ export async function pollStatusAction(): Promise<
       lastAcceptedAt: null,
       lastAttemptAt: null,
       lastAttemptAccuracy: null,
+      trackingTokenVersion: 0,
+      lastLinkIssuedAt: null,
       at: new Date().toISOString(),
     };
   }
