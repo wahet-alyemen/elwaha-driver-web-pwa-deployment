@@ -35,8 +35,11 @@ type PollState = "idle" | "waiting" | "live" | "failed";
 //            but no fix ≤30 m stored yet — app is connected, GPS weak.
 type WaitReason = "fresh" | "silent" | "weak" | "trying" | "contact";
 
-const FAST_MS = 15_000; // 15s × 2min, then 60s backoff (decision 3, bounded)
+const FAST_MS = 5_000; // 5s × 2min while connecting (seamless LIVE flip), then 60s backoff
 const FAST_WINDOW_MS = 2 * 60_000;
+const FALLBACK_AFTER_MS = 90_000; // no contact by then → Try-other / Reopen pair appears
+// Real app icons live in public/icons (official OwnTracks playstore icon
+// + Traccar mark, white variant for dark buttons).
 const SILENT_AFTER_MS = 12_000;
 const LINK_GRACE_MS = 1500; // deep-link handoff check
 const LINK_KEY_PREFIX = "waha-driver-track-link";
@@ -221,6 +224,10 @@ export function TrackingPoller({
   // recovery affordances (Reopen/New config/manual fields) appear without
   // waiting for the full failed phase.
   const [stuck, setStuck] = useState(false);
+  // 1s ticker while waiting → elapsed timer on the connecting button.
+  const [nowTick, setNowTick] = useState(() => Date.now());
+  // Backend first-contact stamped for the current issue round.
+  const [hasContact, setHasContact] = useState(false);
   const [linkMissed, setLinkMissed] = useState(false);
   const [errorCode, setErrorCode] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
@@ -235,37 +242,20 @@ export function TrackingPoller({
   const [stopped, setStopped] = useState(() => loadStoppedMarker());
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // ── Provider picker (non-native only) ─────────────────────────
-  // Installed PWA / browser: driver picks the tracking app; choice persists
-  // per install and drives setup fetch + D6 hint. Native wrapper
-  // (Capacitor): picker never renders and no provider hint is sent — the
-  // wrapper path resolves server-side. Detected after mount (client-only).
-  const [isNative, setIsNative] = useState(false);
+  // ── Primary provider (locked flow) ────────────────────────────
+  // Default OwnTracks; last-used provider persists per install and is the
+  // primary Connect target. The other app appears only as the timeout
+  // fallback (Try-other). Native wrapper: no hint sent (server resolves).
   const [localSetup, setLocalSetup] = useState<SetupPayload | null>(setup);
   const [selectedProvider, setSelectedProvider] = useState<string>(
     setup?.provider ?? "owntracks",
   );
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
-  // Two-tap guard on "new config": first tap arms, second tap within 3s
-  // actually re-issues (which bumps the token and invalidates the phone's
-  // current import) — one accidental tap must never do that.
-  const [confirmNewConfig, setConfirmNewConfig] = useState(false);
-  const confirmTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  // Caption under the picker once the driver switches provider mid-session:
-  // the other app's setup goes stale until they switch back and reconnect.
-  const [providerSwitched, setProviderSwitched] = useState(false);
-
-  useEffect(() => {
-    return () => {
-      if (confirmTimerRef.current) clearTimeout(confirmTimerRef.current);
-    };
-  }, []);
 
   useEffect(() => {
     // Client-only reads deferred past mount (SSR renders defaults; the
     // picker appears once device facts are known — never in a wrapper).
     const raf = requestAnimationFrame(() => {
-      setIsNative(getClientHints().native);
       try {
         const stored = window.localStorage.getItem("waha-driver-track-provider");
         if (stored) setSelectedProvider(stored);
@@ -275,38 +265,6 @@ export function TrackingPoller({
     });
     return () => cancelAnimationFrame(raf);
   }, []);
-
-  async function selectProvider(provider: string) {
-    if (provider === selectedProvider) return;
-    setSelectedProvider(provider);
-    try {
-      window.localStorage.setItem("waha-driver-track-provider", provider);
-    } catch {
-      // storage unavailable — choice lasts for this session only
-    }
-    // Safe switch: clear the displayed payload and reset the wait — the
-    // other app's saved config stays in sessionStorage but is not shown
-    // or fired from here. The driver taps Connect once: the deep link
-    // re-applies a current token into this app (server reuse window keeps
-    // it bump-free when still valid). Nothing breaks server-side.
-    setProviderSwitched(true);
-    setPayload(null);
-    setLastPing(null);
-    setStuck(false);
-    setLinkMissed(false);
-    setConfirmNewConfig(false);
-    if (confirmTimerRef.current) clearTimeout(confirmTimerRef.current);
-    setWaitStart(receiptNow());
-    setWaitReason("fresh");
-    setPhase(loadStoppedMarker() ? "idle" : hasStartedTicket ? "waiting" : "idle");
-    setErrorCode(undefined);
-    const fresh = await getSetupAction(provider);
-    if (fresh) {
-      setLocalSetup(fresh);
-    } else {
-      setErrorCode("PROVIDER_NOT_ALLOWED");
-    }
-  }
 
   // Refresh the feed when the driver comes back from OwnTracks: the open /
   // started ticket list may have changed while the PWA was backgrounded,
@@ -319,6 +277,13 @@ export function TrackingPoller({
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);
   }, [hasStartedTicket, hasOpenTicket, router]);
+
+  // Elapsed-timer ticker while connecting (1s re-render, waiting only).
+  useEffect(() => {
+    if (phase !== "waiting") return;
+    const id = setInterval(() => setNowTick(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [phase]);
 
   useEffect(() => {
     if (!hasStartedTicket || stopped) return;
@@ -340,6 +305,7 @@ export function TrackingPoller({
         saveStoppedMarker();
         return;
       }
+      setHasContact(res.firstContactAt != null);
       if (res.lastAcceptedAt) setLastPing(res.lastAcceptedAt);
       const elapsed = Date.now() - waitStart;
       if (res.connected) {
@@ -377,13 +343,15 @@ export function TrackingPoller({
     };
   }, [hasStartedTicket, stopped, router, waitStart]);
 
-  async function handleConnect() {
+  async function handleConnect(providerOverride?: string) {
     setBusy(true);
     setErrorCode(undefined);
     try {
       const hints = getClientHints();
       const res = await connectAction(
-        hints.native ? hints : { ...hints, provider: selectedProvider },
+        hints.native
+          ? hints
+          : { ...hints, provider: providerOverride ?? selectedProvider },
       );
       if (res.ok && res.payload) {
         setPayload(res.payload);
@@ -391,6 +359,7 @@ export function TrackingPoller({
         setLinkMissed(false);
         setStopped(false);
         clearStoppedMarker();
+        setHasContact(false);
         setStuck(false);
         setWaitStart(receiptNow());
         setWaitReason("fresh");
@@ -428,20 +397,6 @@ export function TrackingPoller({
     );
   }
 
-  // Two-tap confirm for "new config": arm on first tap (caption swaps to
-  // the replace warning for 3s), re-issue only on the confirming tap.
-  function handleNewConfig() {
-    if (!confirmNewConfig) {
-      setConfirmNewConfig(true);
-      if (confirmTimerRef.current) clearTimeout(confirmTimerRef.current);
-      confirmTimerRef.current = setTimeout(() => setConfirmNewConfig(false), 3000);
-      return;
-    }
-    setConfirmNewConfig(false);
-    if (confirmTimerRef.current) clearTimeout(confirmTimerRef.current);
-    void handleConnect();
-  }
-
   // Request-on-fire: NEVER replay a saved payload. Reopen performs a
   // fresh D6 request and fires whatever the backend returns right now.
   // Inside the backend reuse window (<5 min, no stored point yet) that
@@ -451,6 +406,27 @@ export function TrackingPoller({
   // A saved payload can therefore never import a stale token version.
   async function handleReopen() {
     await handleConnect();
+  }
+
+  // Fallback switch: flip to the other app and connect in one tap —
+  // fresh issue for that provider (reuse-protected), new import dialog.
+  async function handleTryOther() {
+    const other = selectedProvider === "owntracks" ? "traccar" : "owntracks";
+    setSelectedProvider(other);
+    try {
+      window.localStorage.setItem("waha-driver-track-provider", other);
+    } catch {
+      // storage unavailable — choice lasts for this session only
+    }
+    setPayload(null);
+    setLastPing(null);
+    setStuck(false);
+    setHasContact(false);
+    setLinkMissed(false);
+    setErrorCode(undefined);
+    const freshSetup = await getSetupAction(other).catch(() => null);
+    if (freshSetup) setLocalSetup(freshSetup);
+    await handleConnect(other);
   }
 
   function handleDownloadFile() {
@@ -509,7 +485,26 @@ export function TrackingPoller({
       <Badge variant="secondary">OFF</Badge>
     );
 
+  const otherProvider = selectedProvider === "owntracks" ? "traccar" : "owntracks";
+  const currentLogo =
+    selectedProvider === "traccar" ? "/icons/traccar-white.svg" : "/icons/owntracks.png";
+  const currentLogoDark =
+    selectedProvider === "traccar" ? "/icons/traccar.svg" : "/icons/owntracks.png";
+  const otherLogoDark =
+    otherProvider === "traccar" ? "/icons/traccar.svg" : "/icons/owntracks.png";
+  const elapsedMs = Math.max(0, nowTick - waitStart);
+  const elapsedLabel = `${Math.floor(elapsedMs / 60_000)}:${String(Math.floor(elapsedMs / 1_000) % 60).padStart(2, "0")}`;
+  // Fallback pair appears only when the app never made contact — if the
+  // app is talking (weak GPS), switching apps cannot help.
+  const showFallback =
+    (phase === "waiting" || phase === "failed") &&
+    elapsedMs > FALLBACK_AFTER_MS &&
+    !hasContact;
+
   const waitingText =
+    showFallback
+      ? t(locale, "connect.stateStillTrying")
+      :
     waitReason === "contact"
       ? t(locale, "connect.stateContact")
       : waitReason === "weak"
@@ -549,12 +544,12 @@ export function TrackingPoller({
                       ? t(locale, "connect.noWindow")
                       : t(locale, "connect.soon")}
           </Typography>
-          {phase === "waiting" && (
+          {phase === "waiting" && !showFallback && (
             <Typography variant="caption">{t(locale, "connect.approveHint")}</Typography>
           )}
           {/* Manual entry is fallback-only: shown when the deep link
               missed or the wait already failed — never during the wait. */}
-          {payload?.manualSetup && (linkMissed || phase === "failed" || stuck) && (
+          {payload?.manualSetup && (linkMissed || phase === "failed" || stuck || showFallback) && (
             <div className="flex flex-col gap-3 pt-1">
               <ol className="flex flex-col gap-1.5">
                 {payload.steps.map((key, i) => (
@@ -592,6 +587,16 @@ export function TrackingPoller({
                   </div>
                 </div>
               ))}
+              {configText && (
+                <button
+                  type="button"
+                  onClick={handleDownloadFile}
+                  disabled={busy}
+                  className="text-sm font-medium text-muted-foreground underline underline-offset-4 disabled:opacity-50"
+                >
+                  {t(locale, "connect.downloadConfig")}
+                </button>
+              )}
             </div>
           )}
           {phase !== "idle" && (
@@ -614,45 +619,6 @@ export function TrackingPoller({
         />
       )}
 
-      {/* Provider picker — installed PWA/browser only (never in a native
-          wrapper). Choice persists per install and drives setup + D6 hint. */}
-      {!isNative && (
-        <div
-          role="radiogroup"
-          aria-label={t(locale, "connect.providerChoice")}
-          className="flex gap-2"
-        >
-          {(
-            [
-              { id: "owntracks", labelKey: "connect.providerOwntracks" },
-              { id: "traccar", labelKey: "connect.providerTraccar" },
-            ] as const
-          ).map((option) => (
-            <button
-              key={option.id}
-              type="button"
-              role="radio"
-              aria-checked={selectedProvider === option.id}
-              onClick={() => void selectProvider(option.id)}
-              disabled={busy}
-              className={
-                selectedProvider === option.id
-                  ? "min-h-(--touch-min) flex-1 rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground disabled:opacity-50"
-                  : "min-h-(--touch-min) flex-1 rounded-md border border-border bg-card px-3 text-sm font-medium text-muted-foreground disabled:opacity-50"
-              }
-            >
-              {t(locale, option.labelKey)}
-            </button>
-          ))}
-        </div>
-      )}
-
-      {providerSwitched && !isNative && (
-        <Typography variant="caption" className="text-center text-muted-foreground">
-          {t(locale, "connect.providerSwitchWarn")}
-        </Typography>
-      )}
-
       {/* State-based bar: not connected → Connect (disabled with its reason
           while there is nothing to connect); waiting for the first ping →
           disabled Connect with spinner; live → Stop sharing only. */}
@@ -667,60 +633,85 @@ export function TrackingPoller({
             </Button>
           ) : hasStartedTicket && !stopped && payload ? (
             <>
-              {/* Waiting bar stays near-empty: disabled Connect + the
-                  payload's Start action only. Reopen / new config /
-                  download appear solely on link-missed or failed. */}
+              {/* Locked flow: timer button while connecting. At the 90s
+                  silent timeout exactly two recovery buttons appear —
+                  Start (Traccar secondary) or Reopen (fresh issue), plus
+                  Try-other-app. Never more than two actions. */}
               <Button size="action" disabled>
                 <Loader2 className="size-5 animate-spin" aria-hidden />
-                <Typography variant="label">{t(locale, "connect.connectCta")}</Typography>
+                <Typography variant="label">
+                  {t(locale, "connect.connectCta")}…{" "}
+                  <span className="tabular-nums">{elapsedLabel}</span>
+                </Typography>
               </Button>
-              {payload.secondaryAction?.type === "deeplink" && payload.secondaryAction.url && (
-                <Button
-                  size="action"
-                  variant="secondary"
-                  onClick={handleSecondary}
-                  disabled={busy}
-                >
-                  <Typography variant="label">
-                    {t(
-                      locale,
-                      payload.secondaryAction.labelKey ?? "connect.startTrackingAction",
-                    )}
-                  </Typography>
-                </Button>
-              )}
-              {(linkMissed || phase === "failed" || stuck) && (
+              {showFallback ? (
                 <>
-                  <button
-                    type="button"
-                    onClick={handleReopen}
-                    disabled={busy}
-                    className="min-h-(--touch-min) text-sm font-medium text-muted-foreground underline underline-offset-4 disabled:opacity-50"
-                  >
-                    {t(locale, "connect.reopenApp")}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleNewConfig}
-                    disabled={busy}
-                    className="min-h-(--touch-min) text-sm font-medium text-muted-foreground underline underline-offset-4 disabled:opacity-50"
-                  >
-                    {t(
-                      locale,
-                      confirmNewConfig ? "connect.replaceConfirm" : "connect.newConfig",
-                    )}
-                  </button>
-                  {configText && (
-                    <button
-                      type="button"
-                      onClick={handleDownloadFile}
+                  {payload.secondaryAction?.type === "deeplink" &&
+                  payload.secondaryAction.url ? (
+                    <Button
+                      size="action"
+                      variant="secondary"
+                      onClick={handleSecondary}
                       disabled={busy}
-                      className="min-h-(--touch-min) text-sm font-medium text-muted-foreground underline underline-offset-4 disabled:opacity-50"
                     >
-                      {t(locale, "connect.downloadConfig")}
-                    </button>
+                      <Typography variant="label">
+                        {t(
+                          locale,
+                          payload.secondaryAction.labelKey ?? "connect.startTrackingAction",
+                        )}
+                      </Typography>
+                    </Button>
+                  ) : (
+                    <Button
+                      size="action"
+                      variant="ghost"
+                      onClick={() => void handleReopen()}
+                      disabled={busy}
+                    >
+                      <img
+                        src={currentLogoDark}
+                        alt=""
+                        className="size-6 object-contain"
+                      />
+                      <Typography variant="label">
+                        {t(locale, "connect.reopenApp")}
+                      </Typography>
+                    </Button>
                   )}
+                  <Button
+                    size="action"
+                    variant="outline"
+                    onClick={() => void handleTryOther()}
+                    disabled={busy}
+                  >
+                    <img src={otherLogoDark} alt="" className="size-6 object-contain" />
+                    <Typography variant="label">
+                      {t(
+                        locale,
+                        otherProvider === "traccar"
+                          ? "connect.tryTraccar"
+                          : "connect.tryOwnTracks",
+                      )}
+                    </Typography>
+                  </Button>
                 </>
+              ) : (
+                payload.secondaryAction?.type === "deeplink" &&
+                payload.secondaryAction.url && (
+                  <Button
+                    size="action"
+                    variant="secondary"
+                    onClick={handleSecondary}
+                    disabled={busy}
+                  >
+                    <Typography variant="label">
+                      {t(
+                        locale,
+                        payload.secondaryAction.labelKey ?? "connect.startTrackingAction",
+                      )}
+                    </Typography>
+                  </Button>
+                )
               )}
             </>
           ) : !hasStartedTicket ? (
@@ -734,9 +725,20 @@ export function TrackingPoller({
             </>
           ) : (
             <>
-              <Button size="action" onClick={handleConnect} disabled={busy}>
-                {busy && <Loader2 className="size-5 animate-spin" aria-hidden />}
-                <Typography variant="label">{t(locale, "connect.connectCta")}</Typography>
+              <Button size="action" onClick={() => void handleConnect()} disabled={busy}>
+                {busy ? (
+                  <Loader2 className="size-5 animate-spin" aria-hidden />
+                ) : (
+                  <img src={currentLogo} alt="" className="size-6 object-contain" />
+                )}
+                <Typography variant="label">
+                  {t(
+                    locale,
+                    selectedProvider === "traccar"
+                      ? "connect.withTraccar"
+                      : "connect.withOwnTracks",
+                  )}
+                </Typography>
               </Button>
               {stopped && (
                 <Typography variant="caption" className="text-center text-muted-foreground">
