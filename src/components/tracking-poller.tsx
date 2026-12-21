@@ -3,8 +3,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
-import { TrackStateChip } from "@/components/status-chip";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Typography } from "@/components/ui/typography";
@@ -473,17 +471,36 @@ export function TrackingPoller({
     }
   }
 
-  // Waiting message from the heartbeat state set by the poll loop.
-  const badge =
-    phase === "live" ? (
-      <TrackStateChip state="LIVE" locale={locale} />
-    ) : phase === "failed" ? (
-      <TrackStateChip state="LOST" locale={locale} />
-    ) : phase === "waiting" ? (
-      <TrackStateChip state="STALE" locale={locale} />
-    ) : (
-      <Badge variant="secondary">OFF</Badge>
-    );
+  // Status chip per Doop design spec (34px pill, tone by state).
+  const chipSpec =
+    phase === "live"
+      ? { tone: "bg-success text-success-foreground", label: t(locale, "assignments.trackLive"), icon: "M20 6 9 17l-5-5" }
+      : phase === "failed"
+        ? { tone: "bg-destructive text-destructive-foreground", label: t(locale, "assignments.trackLost"), icon: "M18 6 6 18M6 6l12 12" }
+        : phase === "waiting"
+          ? waitReason === "contact"
+            ? { tone: "bg-info text-info-foreground", label: t(locale, "assignments.trackStale"), icon: "m3 11 19-9-9 19-2-8-8-2z" }
+            : { tone: "bg-warning text-warning-foreground", label: t(locale, "assignments.trackStale"), icon: "M12 6v6l4 2M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20" }
+          : { tone: "bg-lost text-lost-foreground", label: "OFF", icon: "M18 6 6 18M6 6l12 12" };
+  const badge = (
+    <span
+      className={`inline-flex h-[34px] items-center gap-[7px] rounded-full px-[14px] text-sm font-extrabold ${chipSpec.tone}`}
+    >
+      <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={2.5}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className="size-[15px] flex-none"
+        aria-hidden="true"
+      >
+        <path d={chipSpec.icon} />
+      </svg>
+      {chipSpec.label}
+    </span>
+  );
 
   const otherProvider = selectedProvider === "owntracks" ? "traccar" : "owntracks";
   const currentLogo =
@@ -515,8 +532,11 @@ export function TrackingPoller({
 
   return (
     <div className="flex flex-col gap-4 pb-24">
-      <Card>
-        <CardContent className="flex flex-col gap-2 pt-4" aria-live="polite">
+      <Card className="rounded-[14px]">
+        <CardContent
+          className="flex flex-col gap-3 px-[18px] pt-[18px] pb-[18px]"
+          aria-live="polite"
+        >
           <div className="flex items-center justify-between gap-3">
             {badge}
             {lastPing && (
@@ -623,9 +643,9 @@ export function TrackingPoller({
           while there is nothing to connect); waiting for the first ping →
           disabled Connect with spinner; live → Stop sharing only. */}
       <div className="fixed inset-x-0 bottom-0 z-10 border-t border-border bg-card">
-        <div className="mx-auto flex w-full max-w-xl flex-col gap-3 p-4 pb-[calc(1rem+4.5rem)]">
+        <div className="mx-auto flex w-full max-w-xl flex-col gap-3 px-5 pt-4 pb-[calc(1rem+4.5rem)]">
           {phase === "live" ? (
-            <Button size="action" variant="outline" onClick={handleStop} disabled={busy}>
+            <Button size="action" className="h-[60px] text-[19px] font-extrabold" variant="outline" onClick={handleStop} disabled={busy}>
               {busy && <Loader2 className="size-5 animate-spin" aria-hidden />}
               <Typography variant="label">
                 {t(locale, "assignments.stopSharing")}
@@ -637,7 +657,7 @@ export function TrackingPoller({
                   silent timeout exactly two recovery buttons appear —
                   Start (Traccar secondary) or Reopen (fresh issue), plus
                   Try-other-app. Never more than two actions. */}
-              <Button size="action" disabled>
+              <Button size="action" className="h-[60px] text-[19px] font-extrabold" disabled>
                 <Loader2 className="size-5 animate-spin" aria-hidden />
                 <Typography variant="label">
                   {t(locale, "connect.connectCta")}…{" "}
@@ -649,7 +669,7 @@ export function TrackingPoller({
                   {payload.secondaryAction?.type === "deeplink" &&
                   payload.secondaryAction.url ? (
                     <Button
-                      size="action"
+                      size="action" className="h-[60px] text-[19px] font-extrabold"
                       variant="secondary"
                       onClick={handleSecondary}
                       disabled={busy}
@@ -663,7 +683,7 @@ export function TrackingPoller({
                     </Button>
                   ) : (
                     <Button
-                      size="action"
+                      size="action" className="h-[60px] text-[19px] font-extrabold"
                       variant="ghost"
                       onClick={() => void handleReopen()}
                       disabled={busy}
@@ -679,7 +699,7 @@ export function TrackingPoller({
                     </Button>
                   )}
                   <Button
-                    size="action"
+                    size="action" className="h-[60px] text-[19px] font-extrabold"
                     variant="outline"
                     onClick={() => void handleTryOther()}
                     disabled={busy}
@@ -699,7 +719,7 @@ export function TrackingPoller({
                 payload.secondaryAction?.type === "deeplink" &&
                 payload.secondaryAction.url && (
                   <Button
-                    size="action"
+                    size="action" className="h-[60px] text-[19px] font-extrabold"
                     variant="secondary"
                     onClick={handleSecondary}
                     disabled={busy}
@@ -716,7 +736,7 @@ export function TrackingPoller({
             </>
           ) : !hasStartedTicket ? (
             <>
-              <Button size="action" disabled>
+              <Button size="action" className="h-[60px] text-[19px] font-extrabold" disabled>
                 <Typography variant="label">{t(locale, "connect.connectCta")}</Typography>
               </Button>
               <Typography variant="caption" className="text-center text-muted-foreground">
@@ -725,7 +745,7 @@ export function TrackingPoller({
             </>
           ) : (
             <>
-              <Button size="action" onClick={() => void handleConnect()} disabled={busy}>
+              <Button size="action" className="h-[60px] text-[19px] font-extrabold" onClick={() => void handleConnect()} disabled={busy}>
                 {busy ? (
                   <Loader2 className="size-5 animate-spin" aria-hidden />
                 ) : (

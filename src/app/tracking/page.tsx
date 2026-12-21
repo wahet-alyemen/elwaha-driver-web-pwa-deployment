@@ -59,7 +59,9 @@ async function TrackingContent() {
   return (
     <div className="flex flex-col gap-4">
       <header className="flex items-center justify-between gap-3">
-        <Typography variant="h2">{t(locale, "connect.title")}</Typography>
+        <Typography variant="h2" className="text-[28px] leading-[1.15] font-extrabold">
+          {t(locale, "connect.title")}
+        </Typography>
         <div className="flex items-center gap-1">
           <RefreshButton locale={locale} />
           <BellButton locale={locale} />
