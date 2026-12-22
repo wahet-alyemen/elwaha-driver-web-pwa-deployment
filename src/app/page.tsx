@@ -1,69 +1,146 @@
-import Image from "next/image";
+import { Suspense } from "react";
+import { redirect } from "next/navigation";
+import { cookies } from "next/headers";
+import Link from "next/link";
+import { AssignmentCard } from "@/components/assignment-card";
+import { InstallHint } from "@/components/install-hint";
+import { LanguageToggle } from "@/components/language-toggle";
+import { BellButton } from "@/components/bell-button";
+import { RefreshButton } from "@/components/refresh-button";
+import { Typography } from "@/components/ui/typography";
+import { ErrorAlert } from "@/components/error-alert";
+import { TrackStateChip } from "@/components/status-chip";
+import { getLocale } from "@/lib/auth/actions";
+import { getSessionUser } from "@/lib/auth/session";
+import { listMine } from "@/lib/delivery/service";
+import { ApiError } from "@/lib/api/errors";
+import type { DriverTicket } from "@/lib/delivery/types";
+import { logout } from "@/lib/auth/actions";
+import { getTrackState } from "@/lib/delivery/actions";
+import { resolveRowState } from "@/lib/delivery/tracking-row";
+import { Button } from "@/components/ui/button";
+import { t } from "@/i18n";
 
-export default function Home() {
+function chipState(state: DriverTicket["state"]): "assigned" | "started" | "closed" {
+  return state === "Started" ? "started" : state === "Closed" ? "closed" : "assigned";
+}
+
+function branchName(ticket: DriverTicket, locale: "ar" | "en") {
+  return locale === "ar" ? ticket.order.branchName_ar : ticket.order.branchName_en;
+}
+
+// RSC: session gate + D1 feed. Phone receives rendered HTML only.
+export default function HomePage() {
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
+    <Suspense>
+      <HomeContent />
+    </Suspense>
+  );
+}
+
+async function HomeContent() {
+  const locale = await getLocale();
+  const session = await getSessionUser().catch(() => null);
+  if (!session) redirect("/login");
+
+  let feed;
+  try {
+    feed = await listMine();
+  } catch (e) {
+    if (e instanceof ApiError && e.statusCode === 401) redirect("/login?reason=expired");
+    return (
+      <div className="flex flex-col gap-4">
+        <ErrorAlert error={t(locale, "errors.BACKEND_UNREACHABLE")} variant="warning" />
+      </div>
+    );
+  }
+
+  const name =
+    [session.firstName, session.lastName].filter(Boolean).join(" ") || t(locale, "app.name");
+  // On-trip first, then ready-for-pickup, then still-preparing — the job
+  // that needs the thumb is on top.
+  const isReady = (ticket: DriverTicket) =>
+    ticket.state === "Assigned" && ticket.order.status === "READY_FOR_PICKUP";
+  const open = [...feed.open].sort((a, b) =>
+    a.state === b.state
+      ? Number(isReady(b)) - Number(isReady(a))
+      : a.state === "Started"
+        ? -1
+        : 1,
+  );
+
+  // Decision 4: cheap last-known state from the poller cookie —
+  // no extra request per home visit. Fresh (< 3 min) live verdict → LIVE,
+  // open Started ticket without one → STALE, otherwise LOST.
+  const track = await getTrackState().catch(() => null);
+  const rowState = resolveRowState(track, open.some((t) => t.state === "Started"));
+  const installDismissed =
+    (await cookies()).get("waha-driver-install")?.value === "dismissed";
+
+  return (
+    <div className="flex flex-col gap-4">
+      <header className="flex items-center justify-between gap-3">
+        <div>
+          <Typography variant="h2">{t(locale, "assignments.title")}</Typography>
+          <Typography variant="caption">
+          {t(locale, "assignments.hello")} {name}
+        </Typography>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
+        <div className="flex items-center gap-1">
+          <RefreshButton locale={locale} />
+          <BellButton locale={locale} />
+          <LanguageToggle locale={locale} />
+          <form action={logout}>
+            <Button variant="ghost" size="sm" type="submit">
+              {t(locale, "auth.logout")}
+            </Button>
+          </form>
+        </div>
+      </header>
+
+      {/* Tracking row → Chunk-3 connect screen. LOST until first ping. */}
+      <Link
+        href="/tracking"
+        className="flex min-h-(--touch-action) items-center justify-between gap-3 rounded-xl border border-border bg-card px-4"
+      >
+        <Typography variant="label">{t(locale, "assignments.trackingRow")}</Typography>
+        <TrackStateChip state={rowState} locale={locale} />
+      </Link>
+
+      {open.length === 0 ? (
+        <Typography variant="body" className="text-muted-foreground">
+          {t(locale, "assignments.empty")}
+        </Typography>
+      ) : (
+        <div className="flex flex-col gap-3">
+          <div className="flex items-center justify-between">
+            <Typography variant="label" className="text-foreground">
+              {t(locale, "assignments.awaiting")}
+            </Typography>
+            <Typography variant="caption">
+              {t(locale, "assignments.sortHint")}
+            </Typography>
+          </div>
+          {open.map((ticket) => (
+            <AssignmentCard
+              key={ticket.id}
+              href={`/tasks/${ticket.id}`}
+              locale={locale}
+              assignment={{
+                id: ticket.id,
+                state: chipState(ticket.state),
+                orderNumber: ticket.order.orderNumber,
+                addressLine: ticket.order.addressLine ?? "",
+                zoneName: branchName(ticket, locale),
+                orderStatus:
+                  ticket.state === "Assigned" ? ticket.order.status : null,
+              }}
             />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+          ))}
         </div>
-      </main>
+      )}
+
+      <InstallHint locale={locale} initiallyDismissed={installDismissed} />
     </div>
   );
 }

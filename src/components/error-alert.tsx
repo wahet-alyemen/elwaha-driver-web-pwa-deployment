@@ -1,7 +1,7 @@
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { AlertCircle, InfoIcon } from "lucide-react";
+import { AlertCircle, TriangleAlert, InfoIcon } from "lucide-react";
 
-type AlertVariant = "destructive" | "default";
+type AlertVariant = "destructive" | "warning" | "default";
 
 interface ErrorAlertProps {
   error: Error | string | null;
@@ -32,7 +32,13 @@ export function ErrorAlert({ error, className, variant = "destructive", title, d
 
   return (
     <Alert variant={variant} className={className}>
-      {variant === "destructive" ? <AlertCircle className="size-4" /> : <InfoIcon className="size-4" />}
+      {variant === "destructive" ? (
+        <AlertCircle className="size-4" />
+      ) : variant === "warning" ? (
+        <TriangleAlert className="size-4" />
+      ) : (
+        <InfoIcon className="size-4" />
+      )}
       {title && <AlertTitle>{title}</AlertTitle>}
       <AlertDescription>
         {message}
