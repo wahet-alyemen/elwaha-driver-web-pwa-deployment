@@ -126,3 +126,11 @@ export function connectionStatus(): Promise<ConnectionStatus> {
 export async function stopSharing(): Promise<void> {
   await authFetch("/delivery/tracking/link", { method: "DELETE" });
 }
+
+// Full setup nuke: bump version (all imported configs die), clear stamps.
+export function resetLink(): Promise<{ trackingTokenVersion: number }> {
+  return authFetchJson<{ trackingTokenVersion: number }>(
+    "/delivery/tracking/link/reset",
+    { method: "POST", body: JSON.stringify({}) },
+  );
+}

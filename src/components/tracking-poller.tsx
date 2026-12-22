@@ -11,6 +11,7 @@ import {
   connectAction,
   getSetupAction,
   pollStatusAction,
+  resetLinkAction,
   setTrackState,
   stopSharingAction,
 } from "@/lib/delivery/actions";
@@ -241,6 +242,11 @@ export function TrackingPoller({
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // True once waitStart has been synced from backend lastLinkIssuedAt.
   const waitStartSyncedRef = useRef(false);
+  // Mirror of payload for the poll loop's failed-transition guard.
+  const payloadRef = useRef<LinkPayload | null>(null);
+  useEffect(() => {
+    payloadRef.current = payload;
+  }, [payload]);
 
   // ── Primary provider (locked flow) ────────────────────────────
   // Default OwnTracks; last-used provider persists per install and is the
@@ -318,7 +324,7 @@ export function TrackingPoller({
       if (res.connected) {
         setPhase("live");
         setTrackState(true).catch(() => {});
-      } else if (elapsed > FAST_WINDOW_MS) {
+      } else if (elapsed > FAST_WINDOW_MS && payloadRef.current) {
         setPhase("failed");
       }
       // Waiting sub-state from this poll's heartbeat (never in render —
@@ -438,6 +444,9 @@ export function TrackingPoller({
     setStuck(false);
     setHasContact(false);
     setLinkMissed(false);
+    // Timer restarts for the new provider attempt immediately.
+    waitStartSyncedRef.current = false;
+    setWaitStart(receiptNow());
     setErrorCode(undefined);
     const freshSetup = await getSetupAction(other).catch(() => null);
     if (freshSetup) setLocalSetup(freshSetup);
@@ -467,9 +476,24 @@ export function TrackingPoller({
     try {
       const res = await stopSharingAction();
       if (res.ok) {
-        if (payload) clearPayload(payload.provider);
-        else if (localSetup) clearPayload(localSetup.provider);
+        // Nuke local setup: clear BOTH providers' saved payloads and
+        // reset the primary back to OwnTracks idle. Backend quiet-stop
+        // still drains queued phone points (no version bump here — the
+        // explicit Reset action is the token-killing nuke).
+        clearPayload("owntracks");
+        clearPayload("traccar");
         setPayload(null);
+        setSelectedProvider("owntracks");
+        try {
+          window.localStorage.setItem("waha-driver-track-provider", "owntracks");
+        } catch {
+          // storage unavailable — choice lasts for this session only
+        }
+        setLastPing(null);
+        setStuck(false);
+        setHasContact(false);
+        waitStartSyncedRef.current = false;
+        setWaitStart(receiptNow());
         // Park the poller: the server flag already quieted the phone, and
         // resuming happens through Connect (re-issue clears the flag).
         // Marker survives the router.refresh() remount below; backend
@@ -518,6 +542,43 @@ export function TrackingPoller({
       {chipSpec.label}
     </span>
   );
+
+  // Full nuke: backend bumps version (every imported config dies) and
+  // clears all stamps; locally reset to the OwnTracks idle screen.
+  async function handleReset() {
+    setBusy(true);
+    setErrorCode(undefined);
+    try {
+      const res = await resetLinkAction();
+      if (res.ok) {
+        clearPayload("owntracks");
+        clearPayload("traccar");
+        setPayload(null);
+        setSelectedProvider("owntracks");
+        try {
+          window.localStorage.setItem("waha-driver-track-provider", "owntracks");
+        } catch {
+          // storage unavailable — choice lasts for this session only
+        }
+        setLastPing(null);
+        setStuck(false);
+        setHasContact(false);
+        setLinkMissed(false);
+        waitStartSyncedRef.current = false;
+        setWaitStart(receiptNow());
+        setWaitReason("fresh");
+        setStopped(false);
+        clearStoppedMarker();
+        setPhase("idle");
+      } else {
+        setErrorCode(res.code);
+      }
+    } catch {
+      setErrorCode("BACKEND_UNREACHABLE");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   const otherProvider = selectedProvider === "owntracks" ? "traccar" : "owntracks";
   const currentLogo =
@@ -749,6 +810,16 @@ export function TrackingPoller({
                     </Typography>
                   </Button>
                 )
+              )}
+              {(showFallback || phase === "failed" || stuck) && (
+                <button
+                  type="button"
+                  onClick={() => void handleReset()}
+                  disabled={busy}
+                  className="min-h-(--touch-min) text-sm font-medium text-muted-foreground underline underline-offset-4 disabled:opacity-50"
+                >
+                  {t(locale, "connect.resetSetup")}
+                </button>
               )}
             </>
           ) : !hasStartedTicket ? (

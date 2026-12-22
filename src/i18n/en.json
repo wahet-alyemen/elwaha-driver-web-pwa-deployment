@@ -157,6 +157,7 @@
     "approveHint": "Approve the setup in the tracking app, then leave it open",
     "openOwnTracks": "Open OwnTracks",
     "downloadConfig": "Download setup file (open it to import)",
+    "resetSetup": "Reset tracking setup",
     "stateWaiting": "Waiting for the first point… keep the app open",
     "stateSilent": "The tracking app hasn't sent anything — open it and approve the setup",
     "stateWeak": "Weak location signal — step outside for a moment",

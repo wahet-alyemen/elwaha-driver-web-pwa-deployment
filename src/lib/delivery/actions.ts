@@ -6,7 +6,13 @@ import { authFetchJson } from "@/lib/api/api-client";
 import { withSessionRetry } from "@/lib/auth/refresh";
 import type { SessionUser } from "@/lib/auth/session";
 import type { ActionResult } from "@/lib/auth/actions";
-import { deliverTicket, failTicket, pickupTicket, stopSharing } from "./service";
+import {
+  deliverTicket,
+  failTicket,
+  pickupTicket,
+  resetLink,
+  stopSharing,
+} from "./service";
 import { connectionStatus, getSetup, issueLink } from "./service";
 import type { ConnectionStatus, LinkPayload, SetupPayload } from "./service";
 import type { ClientHints } from "./client-hints";
@@ -88,6 +94,19 @@ export async function failAction(
 export async function stopSharingAction(): Promise<ActionResult> {
   try {
     await withSessionRetry(() => stopSharing());
+    await clearTrackState();
+    revalidatePath("/");
+    revalidatePath("/tracking");
+    return { ok: true };
+  } catch (e) {
+    return toResult(e, "UNKNOWN");
+  }
+}
+
+// Full setup nuke: backend bumps version + clears all tracking stamps.
+export async function resetLinkAction(): Promise<ActionResult> {
+  try {
+    await withSessionRetry(() => resetLink());
     await clearTrackState();
     revalidatePath("/");
     revalidatePath("/tracking");
