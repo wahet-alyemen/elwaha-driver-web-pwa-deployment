@@ -36,7 +36,7 @@ type WaitReason = "fresh" | "silent" | "weak" | "trying" | "contact";
 
 const FAST_MS = 5_000; // 5s × 2min while connecting (seamless LIVE flip), then 60s backoff
 const FAST_WINDOW_MS = 2 * 60_000;
-const FALLBACK_AFTER_MS = 90_000; // no contact by then → Try-other / Reopen pair appears
+const FALLBACK_AFTER_MS = 60_000; // no contact by then → Open-again (primary) / Try-other pair appears
 // Real app icons live in public/icons (official OwnTracks playstore icon
 // + Traccar mark, white variant for dark buttons).
 const SILENT_AFTER_MS = 12_000;
@@ -144,11 +144,17 @@ function clearStoppedMarker(): void {
 // from a page is silently swallowed. iOS keeps the plain scheme. The scheme
 // and Android package come from the payload itself (package = the `id=`
 // param of the store link) — no provider branching here.
-function toIntentUrl(url: string, pkg?: string): string {
+function toIntentUrl(url: string, pkg?: string, launchMain = false): string {
   const m = /^([a-z][a-z0-9+.-]*):\/\/([\s\S]*)$/i.exec(url);
   if (!m) return url;
   const pkgPart = pkg ? `;package=${pkg}` : "";
-  return `intent://${m[2]}#Intent;scheme=${m[1]}${pkgPart};end`;
+  // Reopen only: MAIN/LAUNCHER resolves the app's launcher activity
+  // directly, instead of falling through the browser to the store when
+  // the bare scheme has no exported handler for the empty path.
+  const mainPart = launchMain
+    ? ";action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER"
+    : "";
+  return `intent://${m[2]}#Intent;scheme=${m[1]}${pkgPart}${mainPart};end`;
 }
 
 function packageFromStoreLink(url?: string): string | undefined {
@@ -157,9 +163,14 @@ function packageFromStoreLink(url?: string): string | undefined {
   return m ? decodeURIComponent(m[1]) : undefined;
 }
 
-function fireDeepLink(url: string, pkg: string | undefined, onMissed: () => void): void {
+function fireDeepLink(
+  url: string,
+  pkg: string | undefined,
+  onMissed: () => void,
+  launchMain = false,
+): void {
   const isAndroid = /Android/i.test(navigator.userAgent);
-  const href = isAndroid ? toIntentUrl(url, pkg) : url;
+  const href = isAndroid ? toIntentUrl(url, pkg, launchMain) : url;
   const a = document.createElement("a");
   a.href = href;
   a.rel = "noopener";
@@ -257,6 +268,20 @@ export function TrackingPoller({
     setup?.provider ?? "owntracks",
   );
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  // Page sections below the status card (never the bottom bar): Install +
+  // Manual stay collapsed in normal flow; Reset is a foot text with a
+  // tap-again confirm (admin/dev recovery, not a driver action).
+  const [installOpen, setInstallOpen] = useState(false);
+  const [manualOpen, setManualOpen] = useState(false);
+  const [confirmReset, setConfirmReset] = useState(false);
+
+  // A missed deep link (app not installed / not resolved) opens Install so
+  // the store link is right there — the only place Play Store belongs. Set
+  // from the miss callback itself (event time, not an effect).
+  const handleLinkMissed = () => {
+    setLinkMissed(true);
+    setInstallOpen(true);
+  };
 
   useEffect(() => {
     // Client-only reads deferred past mount (SSR renders defaults; the
@@ -326,6 +351,8 @@ export function TrackingPoller({
         setTrackState(true).catch(() => {});
       } else if (elapsed > FAST_WINDOW_MS && payloadRef.current) {
         setPhase("failed");
+        // Failed phase expands Manual once; the driver can still collapse it.
+        setManualOpen(true);
       }
       // Waiting sub-state from this poll's heartbeat (never in render —
       // Date.now() is impure; this is the effect body, always fresh).
@@ -370,6 +397,8 @@ export function TrackingPoller({
         setPayload(res.payload);
         savePayload(res.payload);
         setLinkMissed(false);
+        setInstallOpen(false);
+        setManualOpen(false);
         setStopped(false);
         clearStoppedMarker();
         setHasContact(false);
@@ -396,7 +425,7 @@ export function TrackingPoller({
     fireDeepLink(
       p.primaryAction.url,
       packageFromStoreLink(p.storeLinks.android),
-      () => setLinkMissed(true),
+      handleLinkMissed,
     );
   }
 
@@ -406,9 +435,7 @@ export function TrackingPoller({
   function handleSecondary() {
     const action = payload?.secondaryAction;
     if (!action || action.type !== "deeplink" || !action.url) return;
-    fireDeepLink(action.url, packageFromStoreLink(payload.storeLinks.android), () =>
-      setLinkMissed(true),
-    );
+    fireDeepLink(action.url, packageFromStoreLink(payload.storeLinks.android), handleLinkMissed);
   }
 
   // Open-app resuscitation: launch the tracker's main screen only — no
@@ -426,7 +453,7 @@ export function TrackingPoller({
     setStuck(false);
     setWaitStart(receiptNow());
     setWaitReason("fresh");
-    fireDeepLink(url, pkg, () => setLinkMissed(true));
+    fireDeepLink(url, pkg, handleLinkMissed, true);
   }
 
   // Fallback switch: flip to the other app and connect in one tap —
@@ -568,6 +595,7 @@ export function TrackingPoller({
         setWaitStart(receiptNow());
         setWaitReason("fresh");
         setStopped(false);
+        setConfirmReset(false);
         clearStoppedMarker();
         setPhase("idle");
       } else {
@@ -645,10 +673,94 @@ export function TrackingPoller({
           {phase === "waiting" && !showFallback && (
             <Typography variant="caption">{t(locale, "connect.approveHint")}</Typography>
           )}
-          {/* Manual entry is fallback-only: shown when the deep link
-              missed or the wait already failed — never during the wait. */}
-          {payload?.manualSetup && (linkMissed || phase === "failed" || stuck || showFallback) && (
-            <div className="flex flex-col gap-3 pt-1">
+          {phase !== "idle" && (
+            <Typography variant="caption">{t(locale, "connect.checking")}</Typography>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Page sections (scroll area, never the bottom bar): Install and
+          Manual setup stay collapsed in normal flow. Manual appears only
+          as fallback (miss / failed / stuck / 60s), Install always when a
+          store link exists and auto-opens on a missed deep link. */}
+      {(payload?.storeLinks.android ??
+        payload?.storeLinks.ios ??
+        localSetup?.storeLinks.android ??
+        localSetup?.storeLinks.ios) && (
+        <div className="border-b border-border">
+          <button
+            type="button"
+            onClick={() => setInstallOpen((v) => !v)}
+            aria-expanded={installOpen}
+            className="flex min-h-12 w-full items-center justify-between gap-3 text-start"
+          >
+            <Typography variant="caption" className="font-bold text-muted-foreground">
+              {t(locale, "connect.installSection")}
+            </Typography>
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={2.5}
+              strokeLinecap="round"
+              aria-hidden
+              className={`size-[18px] shrink-0 text-muted-foreground transition-transform ${installOpen ? "rotate-90" : ""}`}
+            >
+              <path d="m9 6 6 6-6 6" />
+            </svg>
+          </button>
+          {installOpen && (
+            <div className="flex flex-wrap gap-x-4 gap-y-2 pb-4">
+              {(payload?.storeLinks.android ?? localSetup?.storeLinks.android) && (
+                <a
+                  href={payload?.storeLinks.android ?? localSetup?.storeLinks.android}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-sm font-medium text-muted-foreground underline underline-offset-4"
+                >
+                  {t(locale, "connect.storeAndroid")}
+                </a>
+              )}
+              {(payload?.storeLinks.ios ?? localSetup?.storeLinks.ios) && (
+                <a
+                  href={payload?.storeLinks.ios ?? localSetup?.storeLinks.ios}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-sm font-medium text-muted-foreground underline underline-offset-4"
+                >
+                  {t(locale, "connect.storeIOS")}
+                </a>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {payload?.manualSetup && (linkMissed || phase === "failed" || stuck || showFallback) && (
+        <div className="border-b border-border">
+          <button
+            type="button"
+            onClick={() => setManualOpen((v) => !v)}
+            aria-expanded={manualOpen}
+            className="flex min-h-12 w-full items-center justify-between gap-3 text-start"
+          >
+            <Typography variant="caption" className="font-bold text-muted-foreground">
+              {t(locale, "connect.manualSection")}
+            </Typography>
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={2.5}
+              strokeLinecap="round"
+              aria-hidden
+              className={`size-[18px] shrink-0 text-muted-foreground transition-transform ${manualOpen ? "rotate-90" : ""}`}
+            >
+              <path d="m9 6 6 6-6 6" />
+            </svg>
+          </button>
+          {manualOpen && (
+            <div className="flex flex-col gap-3 pb-4">
               <ol className="flex flex-col gap-1.5">
                 {payload.steps.map((key, i) => (
                   <li key={key} className="flex items-start gap-2">
@@ -697,11 +809,29 @@ export function TrackingPoller({
               )}
             </div>
           )}
-          {phase !== "idle" && (
-            <Typography variant="caption">{t(locale, "connect.checking")}</Typography>
-          )}
-        </CardContent>
-      </Card>
+        </div>
+      )}
+
+      {/* Reset nuke: page foot only, tiny text, two-tap confirm. Admin/dev
+          recovery — deliberately not a driver-facing button. */}
+      {payload && (showFallback || phase === "failed" || stuck) && (
+        <div className="flex justify-center pt-1">
+          <button
+            type="button"
+            onClick={() => {
+              if (!confirmReset) {
+                setConfirmReset(true);
+                return;
+              }
+              void handleReset();
+            }}
+            disabled={busy}
+            className="min-h-(--touch-min) text-xs font-medium text-muted-foreground underline underline-offset-4 disabled:opacity-50"
+          >
+            {t(locale, confirmReset ? "connect.confirmReset" : "connect.resetSetup")}
+          </button>
+        </div>
+      )}
 
       {linkMissed && (
         <ErrorAlert
@@ -731,24 +861,25 @@ export function TrackingPoller({
             </Button>
           ) : hasStartedTicket && !stopped && payload ? (
             <>
-              {/* Locked flow: timer button while connecting. At the 90s
-                  silent timeout exactly two recovery buttons appear —
-                  Start (Traccar secondary) or Reopen (fresh issue), plus
-                  Try-other-app. Never more than two actions. */}
-              <Button size="action" className="h-[60px] text-[19px] font-extrabold" disabled>
-                <Loader2 className="size-5 animate-spin" aria-hidden />
-                <Typography variant="label">
-                  {t(locale, "connect.connectCta")}…{" "}
-                  <span className="tabular-nums">{elapsedLabel}</span>
-                </Typography>
-              </Button>
+              {/* Locked flow: timer button while connecting (0–60s). At the
+                  60s no-contact point it is REPLACED by exactly two actions
+                  — Open-again / Start primary + Try-other-app. Install,
+                  Manual and Reset live in the page sections above. */}
+              {!showFallback && (
+                <Button size="action" className="h-[60px] text-[19px] font-extrabold" disabled>
+                  <Loader2 className="size-5 animate-spin" aria-hidden />
+                  <Typography variant="label">
+                    {t(locale, "connect.connectCta")}…{" "}
+                    <span className="tabular-nums">{elapsedLabel}</span>
+                  </Typography>
+                </Button>
+              )}
               {showFallback ? (
                 <>
                   {payload.secondaryAction?.type === "deeplink" &&
                   payload.secondaryAction.url ? (
                     <Button
                       size="action" className="h-[60px] text-[19px] font-extrabold"
-                      variant="secondary"
                       onClick={handleSecondary}
                       disabled={busy}
                     >
@@ -762,7 +893,6 @@ export function TrackingPoller({
                   ) : (
                     <Button
                       size="action" className="h-[60px] text-[19px] font-extrabold"
-                      variant="ghost"
                       onClick={() => void handleReopen()}
                       disabled={busy}
                     >
@@ -811,16 +941,6 @@ export function TrackingPoller({
                   </Button>
                 )
               )}
-              {(showFallback || phase === "failed" || stuck) && (
-                <button
-                  type="button"
-                  onClick={() => void handleReset()}
-                  disabled={busy}
-                  className="min-h-(--touch-min) text-sm font-medium text-muted-foreground underline underline-offset-4 disabled:opacity-50"
-                >
-                  {t(locale, "connect.resetSetup")}
-                </button>
-              )}
             </>
           ) : !hasStartedTicket ? (
             <>
@@ -854,30 +974,6 @@ export function TrackingPoller({
                 </Typography>
               )}
             </>
-          )}
-          {(payload?.storeLinks.android ?? localSetup?.storeLinks.android) && (
-            <div className="flex items-center justify-center gap-4">
-              {(payload?.storeLinks.android ?? localSetup?.storeLinks.android) && (
-                <a
-                  href={payload?.storeLinks.android ?? localSetup?.storeLinks.android}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-sm font-medium text-muted-foreground underline underline-offset-4"
-                >
-                  {t(locale, "connect.storeAndroid")}
-                </a>
-              )}
-              {(payload?.storeLinks.ios ?? localSetup?.storeLinks.ios) && (
-                <a
-                  href={payload?.storeLinks.ios ?? localSetup?.storeLinks.ios}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-sm font-medium text-muted-foreground underline underline-offset-4"
-                >
-                  {t(locale, "connect.storeIOS")}
-                </a>
-              )}
-            </div>
           )}
         </div>
       </div>
