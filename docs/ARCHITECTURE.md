@@ -32,9 +32,12 @@ This app has **no `src/app/api/**` route handlers** (no BFF group tree like the 
 
 ## Tracking (the domain this app exists for)
 
-* `/tracking` is the device-setup surface: issues the **OwnTracks config link** (D6 — idempotent reuse ~5 min, version bump when reuse is closed), offers the **`.otrc` file download fallback** (raw OwnTracks JSON from the backend), and runs a status poller (`TrackingPoller`) for link liveness.
-* Location points themselves are sent by the **driver's phone app (OwnTracks) directly to the backend** — the PWA never proxies pings; it only manages the link and reads status.
-* Rules truth: `server/waha-server/docs/testing/delivery-tracking.md` (link lifecycle, ingestion, staleness) and the last-mile docs.
+* `/tracking` is the device-setup surface: it requests a provider **link payload** from the backend (D6) and renders it generically — the component never branches on provider name. OwnTracks is primary (last-used provider persists in `localStorage`, default OwnTracks); **Traccar is the fallback** when OwnTracks never confirms. Request-on-fire: Connect / Reopen / Try-other always request a fresh payload (backend reuse <5 min makes it bump-free); a restored saved payload is display-only and is never fired.
+* Waiting UX (locked flow): 0–60s shows only the disabled timer button (poll every 5s). At 60s with no contact, the timer button is **replaced** by two actions — Open tracking app again (primary; opens the app main screen only, no import, no backend call) + Try the other app. Traccar-as-current swaps in its Start secondary action as primary instead of Open-again. Install links and manual setup live in collapsed page sections below the card; Reset tracking setup (backend bump + clear) is a tiny page-foot text with tap-again confirm — admin/dev recovery, not a driver action.
+* Manual setup (steps, copyable fields, `.otrc` download fallback) is fallback-only: it appears in its section on deep-link miss, failed phase, stuck (45s no attempt), or the 60s fallback — never during the initial wait. Install auto-opens only on a missed deep link: the store is the only place Play Store belongs.
+* Status is three-state (`connected | not_connected | stopped`, stopped wins) from the backend D7 poll; Stop parks the page idle (marker survives remount) until Connect re-issues.
+* Location points themselves are sent by the **driver's phone tracker app (OwnTracks or Traccar) directly to the backend** — the PWA never proxies pings; it only manages the link and reads status.
+* Rules truth: `server/waha-server/docs/testing/delivery-tracking.md` (link lifecycle, ingestion, staleness) and the last-mile docs. Known PWA limits and the native upgrade: [`IMPROVEMENTS.md`](./IMPROVEMENTS.md).
 
 ## The rules you must not break
 
@@ -42,8 +45,10 @@ This app has **no `src/app/api/**` route handlers** (no BFF group tree like the 
 2. **Render never refreshes** — same as every app; the proxy and Server Actions are the only refresh sites (`lib/auth/refresh.ts` header documents this).
 3. **`API_URL` stays server-side** — the driver phone browser must never learn the backend origin.
 4. **One poller rule** — `<Notifier/>` is the only notifications poll (10 s); components read the pulse store, never refetch on their own.
-5. **`buildConfig()` values are frozen** — `locatorInterval`, `ignoreInaccurateLocations`, `locked: true`, the 30 m floor are field-tuned device behavior, not refactor material (`server/waha-server/docs/refactors/tracking-provider-abstraction.md`).
+5. **`buildConfig()` values are frozen, cadence is backend-driven** — per-provider config values (`locatorInterval`, `ignoreInaccurateLocations`, `locked: true`, the 30 m floor, Traccar config keys) are field-tuned device behavior owned by the backend toolboxes, not refactor material here. Intervals come from the shared hardcoded backend cadence (`TRACKING_CADENCE_SECONDS = 30`, `server/waha-server/src/delivery/delivery.config.ts`); the PWA never sets intervals (`server/waha-server/docs/refactors/tracking-provider-abstraction.md`).
 
-## Future: tracking providers
+## Tracking providers (landed) and the native future
 
-The backend owns a provider-abstraction refactor (OwnTracks today; Traccar/native later — `server/waha-server/docs/refactors/tracking-provider-abstraction.md`). Driver-side impact when it lands: **the config-link format this app displays/issues changes per provider** (OwnTracks `owntracks:///config?inline=…` today) and the `.otrc` fallback follows the active provider; parsing and ingestion stay backend-side. The `providers/<app>.ts` toolbox model means one file per provider — the PWA picks the right link shape from the backend's response, nothing else changes.
+The provider abstraction has landed: the backend owns one toolbox per app (`providers/<app>.ts` — OwnTracks, Traccar; env-gated allowlist/parsers), and **the config-link format this app displays/issues follows the active provider's payload** (OwnTracks `owntracks:///config?inline=…`, Traccar `org.traccar.client://config?…` + Start secondary); the `.otrc`/manual fallback follows the active provider too. Parsing and ingestion stay backend-side; the PWA picks the link shape from the backend's response — nothing else changes per provider.
+
+Next step is a first-party native app (backend contract ready — `server/waha-server/docs/refactors/tracking-native-wrapper-design.md`). The PWA flow's admitted limits and the upgrade costs ($25 one-time Google Play, $99/yr Apple) are recorded in [`IMPROVEMENTS.md`](./IMPROVEMENTS.md).
