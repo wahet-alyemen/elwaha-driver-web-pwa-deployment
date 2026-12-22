@@ -181,6 +181,7 @@
     "provider": {
       "owntracks": {
         "allowExternal": "Turn ON “Allow external configuration” in the tracking app settings",
+        "allowBattery": "Allow OwnTracks to run in the background — Battery: Unrestricted",
         "tapConnect": "Tap “Connect tracking” below",
         "openApp": "Open the tracking app when prompted",
         "approve": "Approve the setup, then leave the app open"

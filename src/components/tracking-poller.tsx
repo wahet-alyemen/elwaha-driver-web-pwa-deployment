@@ -66,9 +66,9 @@ function isLinkPayload(v: unknown): v is LinkPayload {
 // fresh link and invalidate the config the driver just imported (version
 // bump). Key includes the provider so configs never clobber each other.
 // The restored payload is display-only (steps/manual fields/store links);
-// firing a deep link always goes through a fresh D6 request — see
-// handleReopen (request-on-fire), so a restored payload can never replay
-// a stale token version into the phone.
+// firing the CONFIG deep link always goes through a fresh D6 request
+// (Connect / Try-other), so a restored payload can never replay a stale
+// token version into the phone. Reopen only opens the app main screen.
 function loadSavedPayload(provider: string): LinkPayload | null {
   try {
     const raw = window.sessionStorage.getItem(`${LINK_KEY_PREFIX}:${provider}`);
@@ -239,6 +239,8 @@ export function TrackingPoller({
   const configText = downloadTextFromPayload(payload) ?? null;
   const [stopped, setStopped] = useState(() => loadStoppedMarker());
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // True once waitStart has been synced from backend lastLinkIssuedAt.
+  const waitStartSyncedRef = useRef(false);
 
   // ── Primary provider (locked flow) ────────────────────────────
   // Default OwnTracks; last-used provider persists per install and is the
@@ -303,6 +305,13 @@ export function TrackingPoller({
         saveStoppedMarker();
         return;
       }
+      // Sync waitStart to the backend issue stamp once per mount — the
+      // elapsed timer + fallback clock then survive page navigation
+      // (remount) instead of resetting to 0:00.
+      if (res.lastLinkIssuedAt && !waitStartSyncedRef.current) {
+        waitStartSyncedRef.current = true;
+        setWaitStart(new Date(res.lastLinkIssuedAt).getTime());
+      }
       setHasContact(res.firstContactAt != null);
       if (res.lastAcceptedAt) setLastPing(res.lastAcceptedAt);
       const elapsed = Date.now() - waitStart;
@@ -359,6 +368,7 @@ export function TrackingPoller({
         clearStoppedMarker();
         setHasContact(false);
         setStuck(false);
+        waitStartSyncedRef.current = false;
         setWaitStart(receiptNow());
         setWaitReason("fresh");
         setPhase("waiting");
@@ -395,15 +405,22 @@ export function TrackingPoller({
     );
   }
 
-  // Request-on-fire: NEVER replay a saved payload. Reopen performs a
-  // fresh D6 request and fires whatever the backend returns right now.
-  // Inside the backend reuse window (<5 min, no stored point yet) that
-  // request returns the SAME version — a just-imported setup stays valid
-  // (the Flow-A double-tap protection). Outside it the backend bumps and
-  // this same tap fires the new link, so the import dialog heals it.
-  // A saved payload can therefore never import a stale token version.
-  async function handleReopen() {
-    await handleConnect();
+  // Open-app resuscitation: launch the tracker's main screen only — no
+  // config import, no backend call, no token bump. Opening the app
+  // re-binds its background location service (documented fix for the
+  // silent-after-kill state). Fresh-config healing stays with Connect /
+  // Try-other, which fresh-issue via D6 (request-on-fire). Traccar does
+  // not use this path (its Start secondary action starts the service).
+  function handleReopen() {
+    const pkg = packageFromStoreLink(
+      payload?.storeLinks.android ?? localSetup?.storeLinks.android,
+    );
+    const url = selectedProvider === "traccar" ? "org.traccar.client://" : "owntracks://";
+    setLinkMissed(false);
+    setStuck(false);
+    setWaitStart(receiptNow());
+    setWaitReason("fresh");
+    fireDeepLink(url, pkg, () => setLinkMissed(true));
   }
 
   // Fallback switch: flip to the other app and connect in one tap —
