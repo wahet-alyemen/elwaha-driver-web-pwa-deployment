@@ -1,7 +1,7 @@
 # Improvements — known limits of the tracking flow, and the native upgrade
 
 Status: current. This file admits what the PWA tracking flow cannot do, and
-records the planned upgrade. Workspace tracker: `docs/IMPROVEMENTS.md`.
+records the planned upgrade. Workspace tracker: `docs/IMPROVEMENTS/IMPROVEMENTS.md` (central record: `docs/IMPROVEMENTS/native-driver-app.md`).
 
 ## What the flow is today
 
