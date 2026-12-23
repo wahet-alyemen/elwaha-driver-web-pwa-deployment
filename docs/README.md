@@ -27,4 +27,4 @@ Requires the backend running (default `http://localhost:3001/api` via `src/lib/a
 * Session/refresh policy: `docs/shared/SESSION_POLICY.md` · backend rotation truth: `server/waha-server/docs/testing/auth.md` (refresh section).
 * Tracking (device setup, ping rules, driver lifecycle): `server/waha-server/docs/testing/delivery-tracking.md` + the last-mile testing docs.
 * Architecture: [`ARCHITECTURE.md`](./ARCHITECTURE.md) · future changes: `refactors/index.md` (this repo).
-* Known tracking limits + native upgrade: [`IMPROVEMENTS.md`](./IMPROVEMENTS.md) (workspace tracker: `docs/IMPROVEMENTS.md`).
+* Known tracking limits + native upgrade: [`IMPROVEMENTS.md`](./IMPROVEMENTS.md) (workspace tracker: `docs/IMPROVEMENTS/IMPROVEMENTS.md`).
